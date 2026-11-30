@@ -1,0 +1,447 @@
+<template>
+  <view class="fx67ll-plan-detail-page">
+    <view class="plan-detail-body">
+      <view v-if="loading" class="plan-detail-loading">
+        <view class="plan-loading-ring" />
+        <text>正在加载方案详情…</text>
+      </view>
+
+      <template v-else>
+        <view class="plan-detail-hero">
+          <view class="plan-detail-hero-glow" />
+          <text class="plan-detail-code">方案 #{{ detail.planId || planId }}</text>
+          <text class="plan-detail-title">{{ planTitle }}</text>
+          <view class="plan-detail-tags">
+            <text class="plan-detail-tag" :class="planVerificationClass">{{ planVerificationText }}</text>
+            <text class="plan-detail-tag is-neutral">⚽ {{ matchRows.length }} 场</text>
+            <text class="plan-detail-tag is-neutral">🎯 {{ combinationRows.length }} 个组合</text>
+          </view>
+        </view>
+
+        <view class="plan-detail-section">
+          <view class="plan-detail-section-title">
+            <text class="plan-detail-section-icon">📊</text>
+            <text>方案口径</text>
+          </view>
+          <view class="plan-metric-groups">
+            <view class="plan-metric-group is-expected">
+              <view class="plan-metric-group-head">
+                <text>预计口径</text>
+                <text class="plan-metric-group-note">目标与修正值</text>
+              </view>
+              <view class="plan-metric-grid">
+                <view v-for="item in expectedMetrics" :key="item.label" class="plan-metric-item">
+                  <text class="plan-metric-label">{{ item.label }}</text>
+                  <text class="plan-metric-value">{{ item.value }}</text>
+                </view>
+              </view>
+            </view>
+            <view class="plan-metric-group is-actual">
+              <view class="plan-metric-group-head">
+                <text>实际口径</text>
+                <text class="plan-metric-group-note">结算登记值</text>
+              </view>
+              <view class="plan-metric-grid">
+                <view v-for="item in actualMetrics" :key="item.label" class="plan-metric-item">
+                  <text class="plan-metric-label">{{ item.label }}</text>
+                  <text class="plan-metric-value">{{ item.value }}</text>
+                </view>
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <view class="plan-detail-section">
+          <view class="plan-detail-section-title">
+            <text class="plan-detail-section-icon">📝</text>
+            <text>方案正文</text>
+          </view>
+          <text class="plan-content-text">{{ detail.planContent || '暂无方案正文' }}</text>
+          <view v-if="detail.planRemark" class="plan-remark-box">
+            <text class="plan-remark-label">其他说明</text>
+            <text class="plan-remark-text">{{ detail.planRemark }}</text>
+          </view>
+        </view>
+
+        <view class="plan-detail-section">
+          <view class="plan-detail-section-title">
+            <text class="plan-detail-section-icon">⚽</text>
+            <text>关联比赛</text>
+            <text class="plan-detail-count">{{ matchRows.length }}</text>
+          </view>
+          <view v-if="matchRows.length" class="plan-linked-list">
+            <view v-for="match in matchRows" :key="match._rowKey" class="plan-linked-card">
+              <view class="plan-linked-head">
+                <view class="plan-linked-title-wrap">
+                  <text class="plan-linked-title">{{ match._matchup }}</text>
+                  <text class="plan-linked-sub">🕒 {{ normalizeDateTime(match.matchTime) }}</text>
+                </view>
+                <text class="plan-status-tag" :class="match._resultClass">{{ match._resultText }}</text>
+              </view>
+              <view class="plan-linked-meta">
+                <text class="plan-linked-meta-item">⚽ 常规赛果 {{ match._matchResultText }}</text>
+                <text class="plan-linked-meta-item">🎚️ 倍率赛果 {{ match._oddsResultText }}</text>
+                <text class="plan-linked-meta-item">🏟️ {{ match.matchVenue || '场地待定' }}</text>
+              </view>
+              <view class="plan-linked-actions">
+                <button class="plan-action-btn is-ghost" @click="openMatchDetail(match)">查看</button>
+                <button class="plan-action-btn is-primary" @click="openMatchResult(match)">
+                  <uni-icons type="compose" size="14" color="#ffffff" />
+                  <text>录入赛果</text>
+                </button>
+              </view>
+            </view>
+          </view>
+          <view v-else class="plan-detail-empty-line">方案暂未关联比赛</view>
+        </view>
+
+        <view class="plan-detail-section">
+          <view class="plan-detail-section-title">
+            <text class="plan-detail-section-icon">🎯</text>
+            <text>关联回报组合</text>
+            <text class="plan-detail-count">{{ combinationRows.length }}</text>
+          </view>
+          <view v-if="combinationRows.length" class="plan-linked-list">
+            <view v-for="combination in combinationRows" :key="combination._rowKey"
+              class="plan-linked-card is-combination">
+              <view class="plan-linked-head">
+                <view class="plan-linked-title-wrap">
+                  <text class="plan-linked-code">{{ combination.combinationCode || '回报组合' }}</text>
+                  <text class="plan-linked-title">{{ combination.combinationTitle || '未命名回报组合' }}</text>
+                </view>
+                <text class="plan-status-tag" :class="combination._verificationClass">
+                  {{ combination._verificationText }}
+                </text>
+              </view>
+              <view class="plan-combination-stats">
+                <view class="plan-combination-stat">
+                  <text class="plan-combination-stat-label">场次</text>
+                  <text class="plan-combination-stat-value">{{ combination.matchCount || 0 }}</text>
+                </view>
+                <view class="plan-combination-stat">
+                  <text class="plan-combination-stat-label">预计回报</text>
+                  <text class="plan-combination-stat-value">{{ formatNumber(combination.estimatedReturn) }}</text>
+                </view>
+                <view class="plan-combination-stat">
+                  <text class="plan-combination-stat-label">偏差金额</text>
+                  <text class="plan-combination-stat-value" :class="combination._deviationClass">
+                    {{ formatSignedNumber(combination.deviationAmount) }}
+                  </text>
+                </view>
+              </view>
+              <view v-if="combination._loadFailed" class="plan-combination-error">组合详情暂时无法读取，可点击“查看”重试。</view>
+              <view class="plan-linked-actions is-three">
+                <button class="plan-action-btn is-ghost" @click="openCombinationDetail(combination)">查看</button>
+                <button class="plan-action-btn is-verify" :disabled="combination._verifyDisabled"
+                  @click="confirmVerify(combination)">
+                  <uni-icons type="checkmarkempty" size="14" color="#ffffff" />
+                  <text>{{ verifyingId === combination.combinationId ? '核验中' : '核验' }}</text>
+                </button>
+                <button class="plan-action-btn is-upload" :disabled="combination._uploadDisabled"
+                  @click="openUploadPage(combination)">
+                  <uni-icons type="camera" size="14" color="#ffffff" />
+                  <text>上传</text>
+                </button>
+              </view>
+            </view>
+          </view>
+          <view v-else class="plan-detail-empty-line">方案暂未关联回报组合</view>
+        </view>
+
+        <view class="plan-detail-bottom-space" />
+      </template>
+    </view>
+
+    <view class="plan-detail-footer">
+      <button class="plan-footer-back" @click="goBack">返回方案列表</button>
+    </view>
+
+    <!-- 关联比赛与回报组合详情共用赛果弹窗，保存后统一刷新方案执行事实 -->
+    <match-result-popup ref="resultPopup" @saved="handleMatchResultSaved" />
+  </view>
+</template>
+
+<script>
+import { getPlanInfo } from '@/api/fx67ll/dortmund/plan';
+import {
+  getReturnCombinationInfo,
+  verifyReturnCombination,
+} from '@/api/fx67ll/dortmund/return';
+import {
+  formatNumber,
+  formatSignedNumber,
+  matchResultLabel,
+  normalizeDateTime,
+  oddsResultLabels,
+  verificationClass,
+  verificationLabel,
+} from '@/pages/dortmund/common/format';
+import MatchResultPopup from '@/pages/dortmund/component/matchResultPopup/matchResultPopup.vue';
+
+export default {
+  name: 'PlanDetailPage',
+  components: { MatchResultPopup },
+  data() {
+    return {
+      planId: null,
+      detail: {},
+      combinationRows: [],
+      loading: false,
+      verifyingId: null,
+      loadSerial: 0,
+      // 与后端 DortmundModuleConfig.Return.MAX_RETURN_IMAGES 保持一致
+      maxImages: 3,
+    };
+  },
+  computed: {
+    planTitle() {
+      return String(this.detail.planContent || this.detail.planRemark || `方案 #${this.detail.planId || this.planId}`)
+        .replace(/\s+/g, ' ')
+        .slice(0, 48) || '未命名方案';
+    },
+    expectedMetrics() {
+      const value = this.detail;
+      return [
+        {
+          label: '预计本金',
+          value: this.formatNumber(value.effectiveExpectedPrincipal ?? value.planExpectedPrincipal
+            ?? value.calculatedExpectedPrincipal),
+        },
+        {
+          label: '预计倍率',
+          value: this.formatNumber(value.effectiveExpectedOdds ?? value.planExpectedOdds, 4),
+        },
+        {
+          label: '预计回报',
+          value: this.formatNumber(value.effectiveExpectedReturn ?? value.planExpectedReturn
+            ?? value.calculatedExpectedReturn),
+        },
+      ];
+    },
+    actualMetrics() {
+      return [
+        { label: '实际本金', value: this.formatNumber(this.detail.planActualPrincipal) },
+        { label: '实际倍率', value: this.formatNumber(this.detail.planActualOdds, 4) },
+        { label: '实际回报', value: this.formatNumber(this.detail.planActualReturn) },
+      ];
+    },
+    // 小程序模板不支持在插值中调用方法，比赛卡片字段统一预计算
+    matchRows() {
+      const matches = Array.isArray(this.detail.matches) ? this.detail.matches : [];
+      return matches.map((match, index) => {
+        const matchRegistered = ['0', '1', '2'].includes(String(match.matchResult || ''));
+        const oddsTokens = String(match.oddsResult || '').split(/[,，;；、\s]+/).filter(Boolean);
+        const fullyRegistered = matchRegistered && oddsTokens.length > 0;
+        return {
+          ...match,
+          _rowKey: match.matchId || `match-${index}`,
+          _matchup: `${match.homeTeamName || '未知主队'} VS ${match.awayTeamName || '未知客队'}`,
+          _resultClass: fullyRegistered ? 'is-success' : 'is-pending',
+          _resultText: fullyRegistered ? '已登记' : '待补录',
+          _matchResultText: matchResultLabel(match.matchResult),
+          _oddsResultText: this.oddsResultText(match.oddsResult),
+        };
+      });
+    },
+    planVerificationClass() {
+      return verificationClass(this.detail.combinationVerificationStatus || 'U');
+    },
+    planVerificationText() {
+      const status = this.detail.combinationVerificationStatus;
+      if (this.combinationRows.length) {
+        const success = Number(this.detail.combinationSuccessCount || 0);
+        const failed = Number(this.detail.combinationFailedCount || 0);
+        const pending = Number(this.detail.combinationUnverifiedCount || 0);
+        return verificationLabel(status || 'U') + ` · ${success}/${failed}/${pending}`;
+      }
+      return verificationLabel(status || 'U');
+    },
+  },
+  onLoad(options) {
+    const planId = this.normalizeId(options?.planId);
+    if (!planId) {
+      uni.showToast({ title: '方案主键缺失', icon: 'none' });
+      setTimeout(() => uni.navigateBack(), 500);
+      return;
+    }
+    this.planId = planId;
+  },
+  onShow() {
+    // 从比赛、回报组合详情或上传页返回时刷新关联状态
+    if (this.planId) {
+      this.refreshAll(!this.detail.planId);
+    }
+  },
+  onPullDownRefresh() {
+    this.refreshAll(false).finally(() => uni.stopPullDownRefresh());
+  },
+  methods: {
+    formatNumber,
+    formatSignedNumber,
+    normalizeDateTime,
+    normalizeId(value) {
+      const id = Number(value);
+      return Number.isInteger(id) && id > 0 ? id : null;
+    },
+    oddsResultText(value) {
+      const labels = oddsResultLabels(value);
+      return labels.length ? labels.join('、') : '未登记';
+    },
+    refreshAll(showLoading = false) {
+      const planId = this.normalizeId(this.detail.planId || this.planId);
+      if (!planId) return Promise.resolve();
+      const serial = ++this.loadSerial;
+      if (showLoading) this.loading = true;
+      return getPlanInfo(planId).then((res) => {
+        if (serial !== this.loadSerial || res?.code !== 200) return null;
+        this.detail = { ...(this.detail || {}), ...(res.data || {}) };
+        const ids = (this.detail.combinationIds || [])
+          .map((id) => this.normalizeId(id))
+          .filter(Boolean);
+        this.combinationRows = ids.map((id) => this.buildCombinationPlaceholder(id));
+        return this.loadCombinations(ids, serial);
+      }).catch(() => {
+        // request.js 已统一提示业务错误，保留当前已加载详情避免闪空
+      }).finally(() => {
+        if (serial === this.loadSerial) this.loading = false;
+      });
+    },
+    buildCombinationPlaceholder(id) {
+      return {
+        combinationId: id,
+        _rowKey: id,
+        combinationTitle: `组合 #${id}`,
+        matchCount: 0,
+        estimatedReturn: null,
+        deviationAmount: null,
+        verificationStatus: 'U',
+        adoptedFlag: '',
+        imageCount: 0,
+        _verificationClass: verificationClass('U'),
+        _verificationText: verificationLabel('U'),
+        _deviationClass: 'is-zero',
+        _verifyDisabled: true,
+        _uploadDisabled: true,
+        _loadFailed: false,
+      };
+    },
+    // 方案接口只返回组合主键，展示字段按 APP 回报组合详情接口并行补齐
+    loadCombinations(ids, serial) {
+      if (!ids.length) return Promise.resolve();
+      return Promise.all(ids.map((id) => getReturnCombinationInfo(id)
+        .then((res) => (res?.code === 200 ? this.decorateCombination(res.data || {}) : null))
+        .catch(() => null)))
+        .then((rows) => {
+          if (serial !== this.loadSerial) return;
+          this.combinationRows = rows.map((row, index) => row || {
+            ...this.buildCombinationPlaceholder(ids[index]),
+            _loadFailed: true,
+          });
+        });
+    },
+    decorateCombination(source) {
+      const value = Number(source.deviationAmount || 0);
+      const imageCount = Array.isArray(source.images)
+        ? source.images.filter((image) => image && image.imageId).length
+        : Number(source.imageCount || 0);
+      return {
+        ...source,
+        imageCount,
+        _rowKey: source.combinationId,
+        _verificationClass: verificationClass(source.verificationStatus),
+        _verificationText: verificationLabel(source.verificationStatus),
+        _deviationClass: value > 0 ? 'is-positive' : value < 0 ? 'is-negative' : 'is-zero',
+        _verifyDisabled: this.verifyingId === source.combinationId || source.adoptedFlag !== 'Y',
+        _uploadDisabled: source.adoptedFlag !== 'Y' || imageCount >= this.maxImages,
+        _loadFailed: false,
+      };
+    },
+    openMatchDetail(match) {
+      if (!match?.matchId) return;
+      uni.navigateTo({ url: `/pages/dortmund/match/detail/detail?matchId=${match.matchId}` });
+    },
+    openMatchResult(match) {
+      if (!match?.matchId) return;
+      this.$refs.resultPopup && this.$refs.resultPopup.open(match);
+    },
+    handleMatchResultSaved() {
+      this.refreshAll(false);
+    },
+    openCombinationDetail(combination) {
+      if (!combination?.combinationId) return;
+      uni.navigateTo({
+        url: `/pages/dortmund/return/detail/detail?combinationId=${combination.combinationId}`,
+      });
+    },
+    openUploadPage(combination) {
+      if (!combination?.combinationId) return;
+      if (combination.adoptedFlag !== 'Y') {
+        uni.showToast({ title: '仅已采用组合可上传图片', icon: 'none' });
+        return;
+      }
+      if (Number(combination.imageCount || 0) >= this.maxImages) {
+        uni.showToast({ title: '组合图片已达到上限', icon: 'none' });
+        return;
+      }
+      uni.navigateTo({
+        url: `/pages/dortmund/return/upload/upload?combinationId=${combination.combinationId}`,
+      });
+    },
+    confirmVerify(combination) {
+      if (!combination?.combinationId || this.verifyingId) return;
+      if (combination.adoptedFlag !== 'Y') {
+        uni.showToast({ title: '仅已采用组合可以执行核验', icon: 'none' });
+        return;
+      }
+      const content = combination.verificationStatus
+        ? '该记录已经核验，是否重新核验？'
+        : '将按组合内每场比赛已登记的倍率赛果执行核验。';
+      uni.showModal({
+        title: '赛果核验',
+        content,
+        confirmColor: '#2ecc71',
+        success: (result) => {
+          if (result.confirm) this.doVerify(combination.combinationId);
+        },
+      });
+    },
+    doVerify(combinationId) {
+      this.verifyingId = combinationId;
+      const current = this.combinationRows.find(
+        (item) => String(item.combinationId) === String(combinationId),
+      );
+      if (current) current._verifyDisabled = true;
+      verifyReturnCombination(combinationId).then((res) => {
+        if (res?.code === 200) {
+          uni.showToast({ title: `核验完成：${verificationLabel(res.data?.verificationStatus)}`, icon: 'none' });
+          return getReturnCombinationInfo(combinationId);
+        }
+        return null;
+      }).then((res) => {
+        if (res?.code === 200) {
+          const latest = this.decorateCombination(res.data || {});
+          const index = this.combinationRows.findIndex(
+            (item) => String(item.combinationId) === String(combinationId),
+          );
+          if (index >= 0) this.$set(this.combinationRows, index, latest);
+        }
+      }).catch(() => {
+        // request.js 已统一提示服务端语义错误
+      }).finally(() => {
+        this.verifyingId = null;
+        const row = this.combinationRows.find(
+          (item) => String(item.combinationId) === String(combinationId),
+        );
+        if (row) row._verifyDisabled = row.adoptedFlag !== 'Y';
+      });
+    },
+    goBack() {
+      uni.navigateBack();
+    },
+  },
+};
+</script>
+
+<style lang="less">
+@import url('./detail.less');
+</style>

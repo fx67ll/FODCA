@@ -190,6 +190,19 @@
           }
         },
         {
+          "path": "plan/index/index",
+          "style": {
+            "navigationBarTitleText": "方案计划"
+          }
+        },
+        {
+          "path": "plan/detail/detail",
+          "style": {
+            "navigationBarTitleText": "方案计划详情",
+            "enablePullDownRefresh": true
+          }
+        },
+        {
           "path": "ticket/ticket",
           "style": {
             "navigationBarTitleText": "多特蒙德大十字"
