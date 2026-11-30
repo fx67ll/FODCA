@@ -92,6 +92,12 @@
                 <text class="return-match-reason-label">选择依据</text>
                 <text class="return-match-reason-text">{{ match.selectionReason }}</text>
               </view>
+              <view v-if="match.matchId" class="return-match-actions">
+                <button class="return-match-entry-btn" @click.stop="openMatchResult(match)">
+                  <uni-icons type="compose" size="15" color="#ffffff" />
+                  <text>录入赛果</text>
+                </button>
+              </view>
             </view>
           </view>
           <view v-else class="return-detail-empty-line">组合内暂无比赛明细</view>
@@ -119,7 +125,6 @@
             <uni-icons type="camera" size="17" color="#2ecc71" />
             <text>前往上传组合图片</text>
           </button>
-          <text v-else-if="detail.planLinked" class="return-upload-lock">组合已被方案计划引用，图片区当前只读。</text>
           <text v-else-if="detail.adoptedFlag !== 'Y'" class="return-upload-lock">采用该组合后才可上传图片。</text>
         </view>
 
@@ -135,12 +140,16 @@
         <text>{{ verifying ? '核验中…' : '核验赛果' }}</text>
       </button>
     </view>
+
+    <!-- 组合内比赛统一复用移动端赛果弹窗；保存后刷新详情与核验状态 -->
+    <match-result-popup ref="resultPopup" @saved="handleMatchResultSaved" />
   </view>
 </template>
 
 <script>
 import config from '@/config';
 import { getReturnCombinationInfo, verifyReturnCombination } from '@/api/fx67ll/dortmund/return';
+import MatchResultPopup from '@/pages/dortmund/component/matchResultPopup/matchResultPopup.vue';
 import {
   adoptionLabel,
   formatLocalDateTime,
@@ -156,6 +165,7 @@ import {
 
 export default {
   name: 'ReturnDetailPage',
+  components: { MatchResultPopup },
   data() {
     return {
       detail: {},
@@ -186,7 +196,7 @@ export default {
       }));
     },
     canUpload() {
-      return Boolean(this.detail.combinationId && this.detail.adoptedFlag === 'Y' && !this.detail.planLinked
+      return Boolean(this.detail.combinationId && this.detail.adoptedFlag === 'Y'
         && this.images.length < this.maxImages);
     },
     // 小程序模板不支持在 :class 中调用方法，详情状态与偏差样式统一预计算
@@ -267,6 +277,14 @@ export default {
       uni.navigateTo({
         url: `/pages/dortmund/return/upload/upload?combinationId=${this.combinationId}`,
       });
+    },
+    openMatchResult(match) {
+      if (!match || !match.matchId) return;
+      this.$refs.resultPopup && this.$refs.resultPopup.open(match);
+    },
+    // 比赛赛果变化会触发关联组合重新核验，刷新详情以获得服务端最新状态
+    handleMatchResultSaved() {
+      this.refreshDetail(false);
     },
     resolveImageUrl(objectKey) {
       if (!objectKey) return '';

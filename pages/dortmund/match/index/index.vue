@@ -84,24 +84,53 @@
                 </view>
               </scroll-view>
               <view class="match-advanced-title">比赛时间</view>
-              <view class="match-date-row">
-                <picker class="match-date-picker" mode="date" :value="filters.beginMatchTime"
-                  @change="onBeginDateChange">
-                  <view class="match-date-value" :class="{ 'is-empty': !filters.beginMatchTime }">
-                    <uni-icons type="calendar" size="15" color="#2ecc71" />
-                    <text>{{ filters.beginMatchTime || '开始日期' }}</text>
-                  </view>
-                </picker>
+              <view class="match-datetime-row">
+                <view class="match-datetime-field">
+                  <picker class="match-date-picker" mode="date" :value="filters.beginMatchTime"
+                    @change="onBeginDateChange">
+                    <view class="match-date-value" :class="{ 'is-empty': !filters.beginMatchTime }">
+                      <uni-icons type="calendar" size="15" color="#2ecc71" />
+                      <text>{{ filters.beginMatchTime || '开始日期' }}</text>
+                    </view>
+                  </picker>
+                  <picker class="match-date-picker" mode="multiSelector" :range="clockColumns"
+                    :value="beginClockIndexes" :disabled="!filters.beginMatchTime" @change="onBeginClockChange">
+                    <view class="match-date-value is-clock" :class="{ 'is-empty': !filters.beginMatchTime }">
+                      <uni-icons type="clock" size="15" color="#2ecc71" />
+                      <text>{{ filters.beginClock }}</text>
+                    </view>
+                  </picker>
+                </view>
                 <text class="match-date-separator">至</text>
-                <picker class="match-date-picker" mode="date" :value="filters.endMatchTime" @change="onEndDateChange">
-                  <view class="match-date-value" :class="{ 'is-empty': !filters.endMatchTime }">
-                    <uni-icons type="calendar" size="15" color="#2ecc71" />
-                    <text>{{ filters.endMatchTime || '结束日期' }}</text>
-                  </view>
-                </picker>
+                <view class="match-datetime-field">
+                  <picker class="match-date-picker" mode="date" :value="filters.endMatchTime" @change="onEndDateChange">
+                    <view class="match-date-value" :class="{ 'is-empty': !filters.endMatchTime }">
+                      <uni-icons type="calendar" size="15" color="#2ecc71" />
+                      <text>{{ filters.endMatchTime || '结束日期' }}</text>
+                    </view>
+                  </picker>
+                  <picker class="match-date-picker" mode="multiSelector" :range="clockColumns" :value="endClockIndexes"
+                    :disabled="!filters.endMatchTime" @change="onEndClockChange">
+                    <view class="match-date-value is-clock" :class="{ 'is-empty': !filters.endMatchTime }">
+                      <uni-icons type="clock" size="15" color="#2ecc71" />
+                      <text>{{ filters.endClock }}</text>
+                    </view>
+                  </picker>
+                </view>
+              </view>
+              <view class="match-advanced-title">比赛时间排序</view>
+              <view class="match-sort-row">
+                <view class="match-advanced-chip" :class="{ 'is-active': filters.matchTimeSort === 'desc' }"
+                  @click="selectMatchTimeSort('desc')">
+                  <text>最新优先</text>
+                </view>
+                <view class="match-advanced-chip" :class="{ 'is-active': filters.matchTimeSort === 'asc' }"
+                  @click="selectMatchTimeSort('asc')">
+                  <text>最早优先</text>
+                </view>
               </view>
               <view class="match-advanced-footer">
-                <text class="match-advanced-tip">快捷范围与高级赛果条件互斥，切换时会自动清除冲突项；日期和球队搜索可继续叠加。</text>
+                <text class="match-advanced-tip">快捷范围与高级赛果条件互斥；时间精确到秒，排序对当前已加载页生效。</text>
                 <button class="match-reset-btn" @click="resetFilters">重置</button>
               </view>
             </view>
@@ -189,108 +218,29 @@
     </z-paging-mini>
 
     <!-- 左滑“录入赛果”仅打开轻量弹窗，避免离开列表；有效倍率只读展示让分值 -->
-    <uni-popup ref="resultPopup" type="dialog" :is-mask-click="!entrySaving">
-      <view class="match-entry-dialog">
-        <view class="match-entry-head">
-          <view class="match-entry-title-wrap">
-            <text class="match-entry-kicker">QUICK ENTRY</text>
-            <text class="match-entry-title">录入赛果</text>
-            <text class="match-entry-subtitle">{{ entryMatchupText }}</text>
-          </view>
-          <view class="match-entry-close" :class="{ 'is-disabled': entrySaving }" @click="closeResultPopup">
-            <uni-icons type="closeempty" size="18" color="#7f9186" />
-          </view>
-        </view>
-
-        <scroll-view scroll-y class="match-entry-body">
-          <view class="match-entry-odds" :class="{ 'is-empty': !entryActiveOdds }">
-            <view v-if="entryOddsLoading" class="match-entry-odds-loading">
-              <view class="match-entry-spinner" />
-              <text>正在读取有效倍率版本…</text>
-            </view>
-            <template v-else-if="entryActiveOdds">
-              <view class="match-entry-odds-copy">
-                <text class="match-entry-odds-label">当前有效倍率版本</text>
-                <text class="match-entry-odds-code">{{ entryActiveOdds.oddsCode || '未命名版本' }}</text>
-              </view>
-              <view class="match-entry-handicap">
-                <text class="match-entry-handicap-label">让分值</text>
-                <text class="match-entry-handicap-value" :class="entryHandicapClass">
-                  {{ formatHandicap(entryActiveOdds.handicapValue) }}
-                </text>
-              </view>
-            </template>
-            <template v-else>
-              <text class="match-entry-odds-empty-icon">📌</text>
-              <view>
-                <text class="match-entry-odds-empty-title">暂无有效倍率版本</text>
-                <text class="match-entry-odds-empty-desc">仍可先登记比赛结果与倍率赛果。</text>
-              </view>
-            </template>
-          </view>
-
-          <view class="match-entry-section">
-            <view class="match-entry-section-head">
-              <text class="match-entry-section-title">比赛结果</text>
-              <text class="match-entry-section-tip">单选，可再次点击取消</text>
-            </view>
-            <view class="match-entry-result-row">
-              <view v-for="(option, index) in matchResultOptions" :key="option.value" class="match-entry-result"
-                :class="{ 'is-active': entryMatchResult === option.value }"
-                @click="selectEntryMatchResult(option.value)">
-                <text class="match-entry-result-icon">{{ resultIcons[index] }}</text>
-                <text class="match-entry-result-text">{{ option.text }}</text>
-              </view>
-            </view>
-          </view>
-
-          <view class="match-entry-section">
-            <view class="match-entry-section-head">
-              <text class="match-entry-section-title">倍率赛果</text>
-              <text class="match-entry-section-tip">可多选，已选 {{ entryOddsList.length }} 项</text>
-            </view>
-            <view class="match-entry-odds-grid">
-              <view v-for="option in oddsResultOptions" :key="option.value" class="match-entry-odds-option"
-                :class="{ 'is-active': entryOddsMap[option.value] }" @click="toggleEntryOddsResult(option.value)">
-                <text class="match-entry-option-code">{{ option.value }}</text>
-                <text class="match-entry-option-name">{{ option.text }}</text>
-                <uni-icons v-if="entryOddsMap[option.value]" type="checkmarkempty" size="14" color="#ffffff" />
-              </view>
-            </view>
-          </view>
-        </scroll-view>
-
-        <view class="match-entry-actions">
-          <button class="match-entry-btn is-cancel" :disabled="entrySaving" @click="closeResultPopup">取消</button>
-          <button class="match-entry-btn is-save" :disabled="entrySaving || entryOddsLoading" @click="saveEntryResult">
-            <uni-icons :type="entrySaving ? 'spinner-cycle' : 'checkmarkempty'" size="16" color="#ffffff" />
-            <text>{{ entrySaving ? '保存中…' : '保存赛果' }}</text>
-          </button>
-        </view>
-      </view>
-    </uni-popup>
+    <!-- 列表、回报组合详情与方案详情统一复用赛果弹窗，保证双向同步口径一致 -->
+    <match-result-popup ref="resultPopup" @saved="handleResultSaved" />
 
   </view>
 </template>
 
 <script>
-import { getActiveOdds, getMatchList, updateMatchResult } from '@/api/fx67ll/dortmund/match';
+import { getMatchList } from '@/api/fx67ll/dortmund/match';
 import {
   MATCH_RESULT_OPTIONS,
   ODDS_RESULT_OPTIONS,
   cardAnimationDelay,
-  formatNumber,
   isMatchResultRegistered,
   isOddsResultRegistered,
   matchResultLabel,
   normalizeDateTime,
   oddsResultLabels,
 } from '@/pages/dortmund/common/format';
+import MatchResultPopup from '@/pages/dortmund/component/matchResultPopup/matchResultPopup.vue';
 import RefreshIndicator from '@/pages/dortmund/component/refreshIndicator/refreshIndicator.vue';
-import uniPopup from '@/pages/dortmund/component/uni-popup/uni-popup.vue';
 
 export default {
-  components: { uniPopup, RefreshIndicator },
+  components: { MatchResultPopup, RefreshIndicator },
   data() {
     return {
       matchList: [],
@@ -306,7 +256,12 @@ export default {
         oddsResultFilters: [],
         beginMatchTime: '',
         endMatchTime: '',
+        beginClock: '00:00:00',
+        endClock: '23:59:59',
+        matchTimeSort: 'desc',
       },
+      beginClockIndexes: [0, 0, 0],
+      endClockIndexes: [23, 59, 59],
       resultScopeOptions: [
         { text: '全部', value: 'ALL', className: 'is-neutral' },
         { text: '待补录', value: 'PENDING', className: 'is-scope' },
@@ -321,19 +276,18 @@ export default {
       actionOptions: [
         { text: '录入赛果', style: { backgroundColor: '#2ecc71' } },
       ],
-      // 轻量赛果录入弹窗状态；与详情页各自维护草稿，只有确认保存后才写回服务端
-      entryItem: {},
-      entryMatchResult: '',
-      entryOddsList: [],
-      entryActiveOdds: null,
-      entryOddsLoading: false,
-      entrySaving: false,
-      matchResultOptions: MATCH_RESULT_OPTIONS,
-      oddsResultOptions: ODDS_RESULT_OPTIONS,
-      resultIcons: ['🏠', '🤝', '✈️'],
     };
   },
   computed: {
+    // 时间筛选支持时分秒三列；与 Web 的 datetimerange 秒级口径一致。
+    clockColumns() {
+      const pad = (value) => String(value).padStart(2, '0');
+      return [
+        Array.from({ length: 24 }, (_, index) => pad(index)),
+        Array.from({ length: 60 }, (_, index) => pad(index)),
+        Array.from({ length: 60 }, (_, index) => pad(index)),
+      ];
+    },
     // H5 宽屏卡片中导航栏和顶部安全区均为 fixed；通过组件内联样式覆盖 z-paging 默认的 windowTop，
     // 让列表从真实内容区开始，避免顶部 Hero 被模拟导航栏遮挡。其他平台保持组件默认定位。
     pagingStyle() {
@@ -344,27 +298,11 @@ export default {
       // #endif
       return style;
     },
-    entryMatchupText() {
-      const item = this.entryItem || {};
-      return `${item.homeTeamName || '未知主队'} VS ${item.awayTeamName || '未知客队'}`;
-    },
-    // 小程序模板不保证支持数组 includes 调用，勾选状态统一转换为字典查询
-    entryOddsMap() {
-      return this.entryOddsList.reduce((map, value) => {
-        map[value] = true;
-        return map;
-      }, {});
-    },
     oddsFilterMap() {
       return this.filters.oddsResultFilters.reduce((map, value) => {
         map[value] = true;
         return map;
       }, {});
-    },
-    entryHandicapClass() {
-      const value = Number(this.entryActiveOdds?.handicapValue);
-      if (!Number.isFinite(value) || value === 0) return 'is-neutral';
-      return value > 0 ? 'is-positive' : 'is-negative';
     },
   },
   onShow() {
@@ -387,8 +325,8 @@ export default {
         pageNum,
         pageSize,
         teamName: this.filters.keyword.trim() || null,
-        beginMatchTime: this.filters.beginMatchTime ? `${this.filters.beginMatchTime} 00:00:00` : null,
-        endMatchTime: this.filters.endMatchTime ? `${this.filters.endMatchTime} 23:59:59` : null,
+        beginMatchTime: this.buildFilterDateTime(this.filters.beginMatchTime, this.filters.beginClock),
+        endMatchTime: this.buildFilterDateTime(this.filters.endMatchTime, this.filters.endClock),
       };
       // 四个快捷范围互斥；仅“全部”允许继续叠加两个维度的具体高级条件。
       if (this.filters.resultScope === 'PENDING') {
@@ -410,7 +348,7 @@ export default {
           if (res?.code === 200) {
             this.total = Number(res.total || 0);
             // 小程序模板不支持在 :class/:style 中调用方法，卡片展示字段在入列前统一预计算
-            const rows = (res.rows || []).map((item, index) => {
+            const rows = this.sortMatchRows(res.rows || []).map((item, index) => {
               const fullyRegistered = isMatchResultRegistered(item.matchResult)
                 && isOddsResultRegistered(item.oddsResult);
               return {
@@ -435,6 +373,19 @@ export default {
           this.pendingRestoreTop = null;
           this.$refs.paging.complete(false);
         });
+    },
+    buildFilterDateTime(date, clock) {
+      if (!date) return null;
+      return `${date} ${clock || '00:00:00'}`;
+    },
+    // 当前页按比赛时间本地排序；后端分页口径不变，避免改变筛选总数和上拉加载结果。
+    sortMatchRows(rows) {
+      const direction = this.filters.matchTimeSort === 'asc' ? 1 : -1;
+      return [...rows].sort((left, right) => {
+        const leftTime = new Date(String(left.matchTime || '').replace(/-/g, '/')).getTime();
+        const rightTime = new Date(String(right.matchTime || '').replace(/-/g, '/')).getTime();
+        return ((Number.isFinite(leftTime) ? leftTime : 0) - (Number.isFinite(rightTime) ? rightTime : 0)) * direction;
+      });
     },
     handleScrollTopChange(value) {
       this.currentScrollTop = Number(value) || 0;
@@ -504,16 +455,39 @@ export default {
       this.filters.endMatchTime = event.detail.value || '';
       this.validateDateRange(true) && this.reloadList();
     },
-    // 日期只用于界面输入，查询时补齐当天起止时间，避免漏掉结束日记录
+    // 时分秒选择器返回三列索引；转换为 HH:mm:ss 后再参与完整时间范围校验
+    normalizeClock(indexes, fallback) {
+      const values = Array.isArray(indexes) ? indexes : fallback;
+      return values.map((value) => String(Number(value) || 0).padStart(2, '0')).join(':');
+    },
+    onBeginClockChange(event) {
+      this.beginClockIndexes = (event.detail.value || [0, 0, 0]).map((value) => Number(value) || 0);
+      this.filters.beginClock = this.normalizeClock(this.beginClockIndexes, [0, 0, 0]);
+      this.validateDateRange(true) && this.reloadList();
+    },
+    onEndClockChange(event) {
+      this.endClockIndexes = (event.detail.value || [23, 59, 59]).map((value) => Number(value) || 0);
+      this.filters.endClock = this.normalizeClock(this.endClockIndexes, [23, 59, 59]);
+      this.validateDateRange(true) && this.reloadList();
+    },
+    // 仅当起止日期都存在时比较完整日期时间，秒级边界也必须参与校验
     validateDateRange(showToast) {
-      if (this.filters.beginMatchTime && this.filters.endMatchTime
-        && this.filters.beginMatchTime > this.filters.endMatchTime) {
+      const beginTime = this.buildFilterDateTime(this.filters.beginMatchTime, this.filters.beginClock);
+      const endTime = this.buildFilterDateTime(this.filters.endMatchTime, this.filters.endClock);
+      if (beginTime && endTime && beginTime > endTime) {
         if (showToast) {
-          uni.showToast({ title: '开始日期不能晚于结束日期', icon: 'none' });
+          uni.showToast({ title: '开始时间不能晚于结束时间', icon: 'none' });
         }
         return false;
       }
       return true;
+    },
+    // 时间排序先作用于当前已加载数据，后续上拉页仍会按同一方向排序
+    selectMatchTimeSort(direction) {
+      const next = direction === 'asc' ? 'asc' : 'desc';
+      if (this.filters.matchTimeSort === next) return;
+      this.filters.matchTimeSort = next;
+      this.matchList = this.sortMatchRows(this.matchList);
     },
     resetFilters() {
       this.filters = {
@@ -523,7 +497,12 @@ export default {
         oddsResultFilters: [],
         beginMatchTime: '',
         endMatchTime: '',
+        beginClock: '00:00:00',
+        endClock: '23:59:59',
+        matchTimeSort: 'desc',
       };
+      this.beginClockIndexes = [0, 0, 0];
+      this.endClockIndexes = [23, 59, 59];
       this.filterOpen = false;
       this.reloadList();
     },
@@ -546,124 +525,21 @@ export default {
     handleActionClick(event, item) {
       if (event?.position && event.position !== 'right') return;
       if (event?.index === 0) {
-        this.openResultPopup(item);
+        this.normalizeId(item?.matchId) && this.$refs.resultPopup && this.$refs.resultPopup.open(item);
       }
     },
     normalizeId(value) {
       const id = Number(value);
       return Number.isInteger(id) && id > 0 ? id : null;
     },
-    // 左滑录入只打开弹窗；先回填列表已有赛果，再异步读取当前有效倍率版本
-    openResultPopup(item) {
-      const matchId = this.normalizeId(item?.matchId);
-      if (!matchId) return;
-      this.entryItem = item;
-      this.entryMatchResult = MATCH_RESULT_OPTIONS.some(
-        (option) => option.value === String(item.matchResult || ''),
-      ) ? String(item.matchResult) : '';
-      const tokens = String(item.oddsResult || '')
-        .split(/[,，;；、\s]+/)
-        .map((token) => token.trim().toUpperCase())
-        .filter(Boolean);
-      this.entryOddsList = ODDS_RESULT_OPTIONS
-        .map((option) => option.value)
-        .filter((value) => tokens.includes(value));
-      this.entryActiveOdds = null;
-      this.entryOddsLoading = true;
-      this.$refs.resultPopup && this.$refs.resultPopup.open('dialog');
-
-      getActiveOdds(matchId)
-        .then((res) => {
-          // 用户可能已关闭并打开另一场比赛，过期响应不能污染当前弹窗
-          if (String(this.entryItem.matchId) !== String(matchId)) return;
-          if (res?.code === 200) {
-            this.entryActiveOdds = res.data || null;
-          }
-        })
-        .catch(() => {
-          // request.js 已统一提示网络或业务异常；无有效版本由接口返回 null，不进入此分支
-        })
-        .finally(() => {
-          if (String(this.entryItem.matchId) === String(matchId)) {
-            this.entryOddsLoading = false;
-          }
-        });
-    },
-    closeResultPopup() {
-      if (this.entrySaving) return;
-      this.$refs.resultPopup && this.$refs.resultPopup.close();
-    },
-    selectEntryMatchResult(value) {
-      this.entryMatchResult = this.entryMatchResult === value ? '' : value;
-    },
-    toggleEntryOddsResult(value) {
-      if (this.entryOddsList.includes(value)) {
-        this.entryOddsList = this.entryOddsList.filter((item) => item !== value);
-      } else {
-        this.entryOddsList = [...this.entryOddsList, value];
+    // 共用弹窗保存后先就地更新当前卡片，再保持滚动位置刷新统计与核验状态
+    handleResultSaved(payload) {
+      const target = this.matchList.find((item) => String(item.matchId) === String(payload?.matchId));
+      if (target) {
+        target.matchResult = payload.matchResult;
+        target.oddsResult = payload.oddsResult;
       }
-    },
-    buildEntryOddsResult() {
-      const values = ODDS_RESULT_OPTIONS
-        .map((option) => option.value)
-        .filter((value) => this.entryOddsList.includes(value));
-      return values.length ? values.join(',') : null;
-    },
-    normalizeOddsResult(value) {
-      const tokens = String(value || '')
-        .split(/[,，;；、\s]+/)
-        .map((token) => token.trim().toUpperCase())
-        .filter(Boolean);
-      return ODDS_RESULT_OPTIONS
-        .map((option) => option.value)
-        .filter((token) => tokens.includes(token))
-        .join(',');
-    },
-    formatHandicap(value) {
-      if (value === null || value === undefined || value === '') return '未设置';
-      const number = Number(value);
-      if (!Number.isFinite(number)) return String(value);
-      const text = formatNumber(number, 2);
-      return number > 0 ? `+${text}` : text;
-    },
-    // 保存后沿用服务端赛果失效规则；刷新列表以同步关联组合核验状态
-    saveEntryResult() {
-      if (this.entrySaving || this.entryOddsLoading) return;
-      const matchId = this.normalizeId(this.entryItem.matchId);
-      if (!matchId) {
-        uni.showToast({ title: '比赛主键缺失，请关闭后重试', icon: 'none' });
-        return;
-      }
-      const oddsResult = this.buildEntryOddsResult();
-      if (!this.entryMatchResult && !oddsResult) {
-        uni.showToast({ title: '请至少录入一项赛果', icon: 'none' });
-        return;
-      }
-      const hasChanged = String(this.entryItem.matchResult || '') !== String(this.entryMatchResult || '')
-        || this.normalizeOddsResult(this.entryItem.oddsResult) !== String(oddsResult || '');
-      this.entrySaving = true;
-      updateMatchResult({
-        matchId,
-        matchResult: this.entryMatchResult || null,
-        oddsResult,
-      })
-        .then((res) => {
-          if (res?.code === 200) {
-            this.$refs.resultPopup && this.$refs.resultPopup.close();
-            uni.showToast({ title: '赛果已保存', icon: 'none' });
-            if (hasChanged) {
-              setTimeout(() => this.refreshKeepingPosition(), 260);
-            }
-          } else {
-            uni.showToast({ title: res?.msg || '赛果保存失败，请稍后重试', icon: 'none' });
-          }
-        })
-        .catch(() => {
-          // request.js 已统一提示服务端语义错误
-        })
-        .finally(() => {
-          this.entrySaving = false;
-        });
+      setTimeout(() => this.refreshKeepingPosition(), 260);
     },
     openDetailPage(item) {
       if (!item?.matchId) return;

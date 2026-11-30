@@ -74,11 +74,19 @@
           </view>
         </view>
         <!-- 多特蒙德移动端核心业务入口，与外快盈亏管理共用超级管理员显隐配置 -->
+        <view class="list-cell list-cell-arrow" @click="handleToPlanList"
+          v-if="userName && userName === 'fx67ll' && isNeedWaiKuai">
+          <view class="menu-item-box">
+            <view><uni-icons color="#2ecc71" type="compose" size="20"></uni-icons></view>
+            <view>历史方案计划</view>
+          </view>
+        </view>
+        <!-- 多特蒙德移动端核心业务入口，与外快盈亏管理共用超级管理员显隐配置 -->
         <view class="list-cell list-cell-arrow" @click="handleToReturnCombination"
           v-if="userName && userName === 'fx67ll' && isNeedWaiKuai">
           <view class="menu-item-box">
             <view><uni-icons color="#2ecc71" type="paperclip" size="20"></uni-icons></view>
-            <view>回报组合记录</view>
+            <view>回报组合分析</view>
           </view>
         </view>
         <!-- 多特蒙德移动端核心业务入口，与外快盈亏管理共用超级管理员显隐配置 -->
@@ -86,7 +94,7 @@
           v-if="userName && userName === 'fx67ll' && isNeedWaiKuai">
           <view class="menu-item-box">
             <view><uni-icons color="#2ecc71" type="map-pin-ellipse" size="20"></uni-icons></view>
-            <view>比赛历史记录</view>
+            <view>比赛记录核验</view>
           </view>
         </view>
         <view class="list-cell list-cell-arrow" @click="handleToNoteLog" v-if="userName && userName !== 'fx67ll'">
@@ -284,6 +292,10 @@ export default {
     },
     handleToMatchHistory() {
       this.$tab.navigateTo("/pages/dortmund/match/index/index");
+    },
+    // 进入方案计划列表，详情继续复用 Web 端同一数据范围与执行口径
+    handleToPlanList() {
+      this.$tab.navigateTo("/pages/dortmund/plan/index/index");
     },
     handleToPunchLog() {
       this.$tab.navigateTo("/pages/punch/log/record/record");

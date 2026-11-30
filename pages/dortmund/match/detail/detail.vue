@@ -96,7 +96,7 @@
             <view class="match-result-block-head">
               <view>
                 <text class="match-result-block-title">常规赛果</text>
-                <text class="match-result-block-desc">单选，可清除为未登记</text>
+                <text class="match-result-block-desc">单选，基础倍率赛果自动同步</text>
               </view>
               <button class="match-result-clear" @click="clearMatchResult">
                 <uni-icons type="closeempty" size="13" color="#809187" />
@@ -116,7 +116,7 @@
             <view class="match-result-block-head">
               <view>
                 <text class="match-result-block-title">倍率赛果</text>
-                <text class="match-result-block-desc">可多选，需至少选择一项才登记</text>
+                <text class="match-result-block-desc">可多选，让分项按让分值手动选择</text>
               </view>
               <button class="match-result-clear" @click="clearOddsResult">
                 <uni-icons type="closeempty" size="13" color="#809187" />
@@ -124,13 +124,16 @@
               </button>
             </view>
             <view class="match-odds-grid">
-              <view v-for="option in oddsResultOptions" :key="option.value" class="match-odds-option"
-                :class="{ 'is-active': selectedOddsMap[option.value] }" @click="toggleOddsResult(option.value)">
+              <view v-for="option in oddsResultOptions" :key="option.value" class="match-odds-option" :class="{
+                'is-active': selectedOddsMap[option.value],
+                'is-disabled': isOddsOptionDisabled(option.value),
+              }" @click="toggleOddsResult(option.value)">
                 <text class="match-odds-code">{{ option.value }}</text>
                 <text class="match-odds-name">{{ option.text }}</text>
                 <uni-icons v-if="selectedOddsMap[option.value]" type="checkmarkempty" size="14" color="#ffffff" />
               </view>
             </view>
+            <text class="match-result-handicap-tip">{{ handicapSelectionTip }}</text>
           </view>
 
           <view class="match-result-preview">
@@ -161,6 +164,14 @@
 
 <script>
 import { getActiveOdds, getMatchInfo, updateMatchResult } from '@/api/fx67ll/dortmund/match';
+import {
+  HANDICAP_ODDS,
+  buildOddsResultValue,
+  getAvailableHandicapOdds,
+  normalizeMatchResultDraft,
+  selectMatchResultDraft,
+  toggleOddsResultDraft,
+} from '@/pages/dortmund/common/matchResult';
 import {
   MATCH_RESULT_OPTIONS,
   ODDS_RESULT_OPTIONS,
@@ -227,6 +238,20 @@ export default {
       const value = Number(this.activeOdds?.handicapValue);
       if (!Number.isFinite(value) || value === 0) return 'is-neutral';
       return value > 0 ? 'is-positive' : 'is-negative';
+    },
+    availableHandicapOdds() {
+      return getAvailableHandicapOdds(
+        this.draft.matchResult,
+        this.activeOdds?.handicapValue,
+      );
+    },
+    handicapSelectionTip() {
+      if (!this.activeOdds) {
+        return '让分赛果可手动选择；暂无有效让分值，可按实际命中项勾选。';
+      }
+      const available = this.availableHandicapOdds.join('、') || '暂无可选项';
+      const scope = this.draft.matchResult ? '当前比赛结果下可选' : '当前可手动选择';
+      return `让分赛果可手动选择；按当前让分值 ${this.formatHandicap(this.activeOdds.handicapValue)}，${scope} ${available}。`;
     },
     // 小程序模板不保证支持数组 includes 调用，选择状态预先转换为字典查询
     selectedOddsMap() {
@@ -305,6 +330,17 @@ export default {
       this.oddsResultList = ODDS_RESULT_OPTIONS
         .map((option) => option.value)
         .filter((value) => tokens.includes(value));
+      this.applyDraftNormalization();
+    },
+    // 让分项与当前让分值、常规赛果共同收敛；让分项本身由用户手动选择。
+    applyDraftNormalization() {
+      const normalized = normalizeMatchResultDraft(
+        this.draft.matchResult,
+        this.oddsResultList,
+        this.activeOdds?.handicapValue,
+      );
+      this.draft.matchResult = normalized.matchResult;
+      this.oddsResultList = normalized.oddsResultList;
     },
     refreshDetail(showLoading = false) {
       const id = this.normalizeId(this.matchId || this.detail.matchId);
@@ -341,6 +377,7 @@ export default {
         .then((res) => {
           if (res?.code === 200) {
             this.activeOdds = res.data || null;
+            this.applyDraftNormalization();
           }
         })
         .catch(() => {
@@ -367,26 +404,46 @@ export default {
       return Number.isFinite(number) ? number.toFixed(4) : String(value);
     },
     selectMatchResult(value) {
-      this.draft.matchResult = this.draft.matchResult === value ? '' : value;
+      const normalized = selectMatchResultDraft(
+        this.draft.matchResult,
+        this.oddsResultList,
+        value,
+        this.activeOdds?.handicapValue,
+      );
+      this.draft.matchResult = normalized.matchResult;
+      this.oddsResultList = normalized.oddsResultList;
     },
     clearMatchResult() {
-      this.draft.matchResult = '';
+      // 清除常规赛果时同时移除对应基础项，保留仍兼容的人工让分项。
+      if (!this.draft.matchResult) return;
+      const normalized = selectMatchResultDraft(
+        this.draft.matchResult,
+        this.oddsResultList,
+        this.draft.matchResult,
+        this.activeOdds?.handicapValue,
+      );
+      this.draft.matchResult = normalized.matchResult;
+      this.oddsResultList = normalized.oddsResultList;
     },
     toggleOddsResult(value) {
-      if (this.oddsResultList.includes(value)) {
-        this.oddsResultList = this.oddsResultList.filter((item) => item !== value);
-      } else {
-        this.oddsResultList = [...this.oddsResultList, value];
-      }
+      const normalized = toggleOddsResultDraft(
+        this.draft.matchResult,
+        this.oddsResultList,
+        value,
+        this.activeOdds?.handicapValue,
+      );
+      this.draft.matchResult = normalized.matchResult;
+      this.oddsResultList = normalized.oddsResultList;
+    },
+    isOddsOptionDisabled(value) {
+      return HANDICAP_ODDS.includes(value) && !this.availableHandicapOdds.includes(value);
     },
     clearOddsResult() {
       this.oddsResultList = [];
+      this.draft.matchResult = '';
     },
     buildOddsResult() {
-      const odds = ODDS_RESULT_OPTIONS
-        .map((option) => option.value)
-        .filter((value) => this.oddsResultList.includes(value));
-      return odds.length ? odds.join(',') : null;
+      return buildOddsResultValue(this.oddsResultList) || null;
     },
     saveMatchResult() {
       if (this.saving) return;

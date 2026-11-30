@@ -61,6 +61,14 @@
                   <text>{{ option.text }}</text>
                 </view>
               </view>
+              <view class="return-advanced-title return-advanced-title-spaced">图片凭证</view>
+              <view class="return-adoption-row">
+                <view v-for="option in imageOptions" :key="option.value" class="return-adoption-chip"
+                  :class="{ 'is-active': filters.imageUploaded === option.value }"
+                  @click="selectImageUploaded(option.value)">
+                  <text>{{ option.text }}</text>
+                </view>
+              </view>
               <view class="return-advanced-footer">
                 <text class="return-advanced-tip">默认展示已采用且未核验的组合；核验和图片操作仅对已采用记录开放。</text>
                 <button class="return-reset-btn" @click="resetFilters">重置</button>
@@ -92,6 +100,9 @@
               </view>
 
               <view class="return-card-meta">
+                <view class="return-meta-pill return-meta-image" :class="{ 'has-image': item._hasImage }">
+                  <text>📷 {{ item._imageCount }} 张</text>
+                </view>
                 <view class="return-meta-pill"><text>⚽ {{ item.matchCount || 0 }} 场</text></view>
                 <view class="return-meta-pill"><text>🧮 {{ formatNumber(item.combinedOdds, 4) }}</text></view>
                 <view v-if="item.aiConfidence !== null && item.aiConfidence !== undefined" class="return-meta-pill">
@@ -171,6 +182,7 @@ export default {
         keyword: '',
         verificationStatus: 'U',
         adoptedFlag: 'Y',
+        imageUploaded: 'ALL',
       },
       verificationOptions: [
         { text: '全部状态', value: 'ALL', className: 'is-neutral' },
@@ -182,6 +194,11 @@ export default {
         { text: '已采用', value: 'Y' },
         { text: '未采用', value: 'N' },
         { text: '全部采用状态', value: 'ALL' },
+      ],
+      imageOptions: [
+        { text: '全部图片状态', value: 'ALL' },
+        { text: '已上传图片', value: 'Y' },
+        { text: '未上传图片', value: 'N' },
       ],
       // 详情仅由卡片右下角“查看”进入；未采用组合没有核验或上传动作
       baseActionOptions: [],
@@ -232,6 +249,10 @@ export default {
       if (this.filters.verificationStatus !== 'ALL') {
         query.verificationStatus = this.filters.verificationStatus;
       }
+      // 图片凭证筛选只传后端约定的 Y/N；ALL 表示不限制，不向接口传占位值。
+      if (this.filters.imageUploaded !== 'ALL') {
+        query.hasUploadedImage = this.filters.imageUploaded;
+      }
       getReturnCombinationList(query)
         .then((res) => {
           if (res?.code === 200) {
@@ -241,6 +262,8 @@ export default {
               ...item,
               _verificationClass: verificationClass(item.verificationStatus),
               _deviationClass: this.deviationClass(item.deviationAmount),
+              _imageCount: Number(item.imageCount || 0),
+              _hasImage: Number(item.imageCount || 0) > 0,
               _animationDelay: cardAnimationDelay(index),
               _actionOptions: item.adoptedFlag === 'Y' ? this.adoptedActionOptions : this.baseActionOptions,
             }));
@@ -290,11 +313,16 @@ export default {
       this.filters.adoptedFlag = value;
       this.reloadList();
     },
+    selectImageUploaded(value) {
+      this.filters.imageUploaded = value;
+      this.reloadList();
+    },
     resetFilters() {
       this.filters = {
         keyword: '',
         verificationStatus: 'U',
         adoptedFlag: 'Y',
+        imageUploaded: 'ALL',
       };
       this.filterOpen = false;
       this.reloadList();

@@ -55,10 +55,6 @@
           <uni-icons type="checkmarkempty" size="17" color="#7d9184" />
           <text>已达到三张上限，请先返回详情页核对已上传图片。</text>
         </view>
-        <view v-else-if="detail.planLinked" class="upload-lock">
-          <uni-icons type="info" size="17" color="#7d9184" />
-          <text>组合已被方案计划引用，图片区当前只读。</text>
-        </view>
         <view v-else-if="detail.adoptedFlag !== 'Y'" class="upload-lock">
           <uni-icons type="info" size="17" color="#7d9184" />
           <text>仅已采用的回报组合可以上传图片。</text>
@@ -114,7 +110,6 @@ export default {
     canUpload() {
       return Boolean(this.detail.combinationId
         && this.detail.adoptedFlag === 'Y'
-        && !this.detail.planLinked
         && this.remainingSlots > 0);
     },
   },
