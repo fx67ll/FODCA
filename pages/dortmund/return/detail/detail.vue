@@ -23,6 +23,73 @@
           </view>
         </view>
 
+        <view class="return-detail-section return-actual-section" :class="{ 'is-locked': actualLocked }">
+          <view class="return-detail-section-title">
+            <text class="return-detail-section-icon">💠</text>
+            <text>实际执行数据</text>
+            <text class="return-actual-state" :class="{ 'is-locked': actualLocked }">{{ actualStateLabel }}</text>
+          </view>
+          <text class="return-actual-tip">三项均为选填；填写任意两项后自动推算第三项，保存前可继续修正。</text>
+          <view class="return-actual-grid">
+            <view class="return-actual-field"
+              :class="{ 'is-auto': autoCalculatedField === 'actualPrincipal', 'is-focused': actualFocusedField === 'actualPrincipal' }">
+              <view class="return-actual-label-row">
+                <text class="return-actual-label">实际本金</text>
+                <text class="return-actual-hint-label">实际投入</text>
+              </view>
+              <view class="return-actual-input-wrap">
+                <input class="return-actual-input" type="digit" :value="actualForm.actualPrincipal"
+                  :disabled="actualLocked || actualSaving" maxlength="18" placeholder="如 100.00"
+                  @focus="handleActualFocus('actualPrincipal')" @blur="handleActualBlur"
+                  @input="handleActualInput('actualPrincipal', $event)" />
+                <text class="return-actual-unit">元</text>
+              </view>
+            </view>
+            <view class="return-actual-field"
+              :class="{ 'is-auto': autoCalculatedField === 'actualOdds', 'is-focused': actualFocusedField === 'actualOdds' }">
+              <view class="return-actual-label-row">
+                <text class="return-actual-label">实际倍率</text>
+                <text class="return-actual-hint-label">组合实际倍率</text>
+              </view>
+              <view class="return-actual-input-wrap">
+                <input class="return-actual-input" type="digit" :value="actualForm.actualOdds"
+                  :disabled="actualLocked || actualSaving" maxlength="18" placeholder="如 3.250000"
+                  @focus="handleActualFocus('actualOdds')" @blur="handleActualBlur"
+                  @input="handleActualInput('actualOdds', $event)" />
+                <text class="return-actual-unit">倍</text>
+              </view>
+            </view>
+            <view class="return-actual-field"
+              :class="{ 'is-auto': autoCalculatedField === 'actualReturn', 'is-focused': actualFocusedField === 'actualReturn' }">
+              <view class="return-actual-label-row">
+                <text class="return-actual-label">实际回报</text>
+                <text class="return-actual-hint-label">实际结算</text>
+              </view>
+              <view class="return-actual-input-wrap">
+                <input class="return-actual-input" type="digit" :value="actualForm.actualReturn"
+                  :disabled="actualLocked || actualSaving" maxlength="18" placeholder="如 325.00"
+                  @focus="handleActualFocus('actualReturn')" @blur="handleActualBlur"
+                  @input="handleActualInput('actualReturn', $event)" />
+                <text class="return-actual-unit">元</text>
+              </view>
+            </view>
+          </view>
+          <view v-if="actualCalculationTip" class="return-actual-calculation">
+            <text class="return-actual-calculation-icon">✨</text>
+            <text>{{ actualCalculationTip }}</text>
+          </view>
+          <view v-if="actualLocked" class="return-actual-lock">
+            <text class="return-actual-lock-icon">🔒</text>
+            <text>该回报组合已被方案计划引用，实际本金、实际倍率与实际回报不可再修改，与组合图片锁定规则一致。</text>
+          </view>
+          <button class="return-actual-save" :disabled="actualLocked || actualSaving || !actualDirty"
+            @click="saveActualMetrics">
+            <uni-icons type="checkmarkempty" size="16" :color="actualLocked ? '#98a79f' : '#ffffff'" />
+            <text>{{ actualSaving ? '保存中…' : '保存实际数据' }}</text>
+          </button>
+          <text class="return-actual-bottom-hint">金额保留两位小数，倍率最多六位小数；全部留空也可保存。</text>
+        </view>
+
         <view class="return-detail-section">
           <view class="return-detail-section-title">
             <text class="return-detail-section-icon">📊</text>
@@ -148,7 +215,11 @@
 
 <script>
 import config from '@/config';
-import { getReturnCombinationInfo, verifyReturnCombination } from '@/api/fx67ll/dortmund/return';
+import {
+  getReturnCombinationInfo,
+  updateReturnCombinationActualMetrics,
+  verifyReturnCombination,
+} from '@/api/fx67ll/dortmund/return';
 import MatchResultPopup from '@/pages/dortmund/component/matchResultPopup/matchResultPopup.vue';
 import {
   adoptionLabel,
@@ -163,6 +234,27 @@ import {
   verificationLabel,
 } from '@/pages/dortmund/common/format';
 
+const ACTUAL_FIELDS = Object.freeze([
+  { key: 'actualPrincipal', label: '实际本金', positive: true, scale: 2 },
+  { key: 'actualOdds', label: '实际倍率', positive: true, scale: 6 },
+  { key: 'actualReturn', label: '实际回报', positive: false, scale: 2 },
+]);
+
+function normalizeActualValue(value) {
+  return value === null || value === undefined ? '' : String(value).trim();
+}
+
+function parseActualNumber(value) {
+  const normalized = normalizeActualValue(value);
+  if (!normalized) return null;
+  const number = Number(normalized);
+  return Number.isFinite(number) ? number : null;
+}
+
+function formatActualCalculated(value, scale) {
+  return Number.isFinite(value) ? Number(value.toFixed(scale)).toString() : '';
+}
+
 export default {
   name: 'ReturnDetailPage',
   components: { MatchResultPopup },
@@ -172,6 +264,21 @@ export default {
       combinationId: null,
       loading: false,
       verifying: false,
+      actualForm: {
+        actualPrincipal: '',
+        actualOdds: '',
+        actualReturn: '',
+      },
+      actualSavedForm: {
+        actualPrincipal: '',
+        actualOdds: '',
+        actualReturn: '',
+      },
+      actualSaving: false,
+      actualFormLoaded: false,
+      actualFocusedField: '',
+      autoCalculatedField: '',
+      actualCalculationTip: '',
       // 与后端 DortmundModuleConfig.Return.MAX_RETURN_IMAGES 保持一致
       maxImages: 3,
     };
@@ -206,6 +313,16 @@ export default {
     detailDeviationClass() {
       return this.deviationClass(this.detail.deviationAmount);
     },
+    actualLocked() {
+      return Boolean(this.detail.planLinked);
+    },
+    actualStateLabel() {
+      return this.actualLocked ? '已锁定' : '可维护';
+    },
+    actualDirty() {
+      return ACTUAL_FIELDS.some((field) => normalizeActualValue(this.actualForm[field.key])
+        !== normalizeActualValue(this.actualSavedForm[field.key]));
+    },
   },
   onLoad(options) {
     const id = this.normalizeId(options?.combinationId);
@@ -238,6 +355,141 @@ export default {
       const labels = oddsResultLabels(value);
       return labels.length ? labels.join('、') : '未登记';
     },
+    buildActualForm(source) {
+      const detail = source || {};
+      return {
+        actualPrincipal: normalizeActualValue(detail.actualPrincipal),
+        actualOdds: normalizeActualValue(detail.actualOdds),
+        actualReturn: normalizeActualValue(detail.actualReturn),
+      };
+    },
+    syncActualForm(force = false) {
+      if (!force && this.actualDirty) {
+        return;
+      }
+      const form = this.buildActualForm(this.detail);
+      this.actualForm = { ...form };
+      this.actualSavedForm = { ...form };
+      this.actualFormLoaded = true;
+      if (force) {
+        this.autoCalculatedField = '';
+        this.actualCalculationTip = '';
+      }
+    },
+    handleActualInput(key, event) {
+      if (this.actualLocked || this.actualSaving) return;
+      const value = event && event.detail && event.detail.value !== undefined
+        ? event.detail.value
+        : (event && event.target ? event.target.value : '');
+      this.$set(this.actualForm, key, value);
+      this.autoCalculatedField = '';
+      this.actualCalculationTip = '';
+      this.recalculateActualMetrics();
+    },
+    handleActualFocus(key) {
+      this.actualFocusedField = key;
+    },
+    handleActualBlur() {
+      this.actualFocusedField = '';
+    },
+    // 任意两项有效时推算第三项，公式与 Web 端实际执行数据编辑器保持一致。
+    recalculateActualMetrics() {
+      const principal = parseActualNumber(this.actualForm.actualPrincipal);
+      const odds = parseActualNumber(this.actualForm.actualOdds);
+      const actualReturn = parseActualNumber(this.actualForm.actualReturn);
+      const filledCount = [principal, odds, actualReturn].filter((item) => item !== null).length;
+      if (filledCount !== 2) return;
+
+      if (principal !== null && odds !== null) {
+        if (odds <= 0) {
+          this.actualCalculationTip = '实际倍率必须大于 0，暂无法推算实际回报。';
+          return;
+        }
+        this.$set(this.actualForm, 'actualReturn', formatActualCalculated(principal * odds, 2));
+        this.autoCalculatedField = 'actualReturn';
+        this.actualCalculationTip = '已按实际本金 × 实际倍率自动推算实际回报。';
+        return;
+      }
+      if (principal !== null && actualReturn !== null) {
+        if (principal <= 0) {
+          this.actualCalculationTip = '实际本金必须大于 0，暂无法推算实际倍率。';
+          return;
+        }
+        this.$set(this.actualForm, 'actualOdds', formatActualCalculated(actualReturn / principal, 6));
+        this.autoCalculatedField = 'actualOdds';
+        this.actualCalculationTip = '已按实际回报 ÷ 实际本金自动推算实际倍率。';
+        return;
+      }
+      if (odds !== null && actualReturn !== null) {
+        if (odds <= 0) {
+          this.actualCalculationTip = '实际倍率必须大于 0，暂无法推算实际本金。';
+          return;
+        }
+        this.$set(this.actualForm, 'actualPrincipal', formatActualCalculated(actualReturn / odds, 2));
+        this.autoCalculatedField = 'actualPrincipal';
+        this.actualCalculationTip = '已按实际回报 ÷ 实际倍率自动推算实际本金。';
+      }
+    },
+    validateActualMetrics() {
+      for (const field of ACTUAL_FIELDS) {
+        const rawValue = normalizeActualValue(this.actualForm[field.key]);
+        if (!rawValue) continue;
+        if (!/^\d+(?:\.\d+)?$/.test(rawValue)) {
+          uni.showToast({ title: `${field.label}必须是非负数字`, icon: 'none' });
+          return false;
+        }
+        const fraction = rawValue.includes('.') ? rawValue.split('.')[1].length : 0;
+        if (fraction > field.scale) {
+          uni.showToast({ title: `${field.label}最多支持 ${field.scale} 位小数`, icon: 'none' });
+          return false;
+        }
+        const number = Number(rawValue);
+        if (!Number.isFinite(number) || number < 0) {
+          uni.showToast({ title: `${field.label}必须是非负数字`, icon: 'none' });
+          return false;
+        }
+        if (field.positive && number === 0) {
+          uni.showToast({ title: `${field.label}必须大于 0`, icon: 'none' });
+          return false;
+        }
+      }
+      return true;
+    },
+    saveActualMetrics() {
+      if (this.actualLocked || this.actualSaving || !this.actualDirty || !this.validateActualMetrics()) {
+        return;
+      }
+      const combinationId = this.normalizeId(this.detail.combinationId || this.combinationId);
+      if (!combinationId) {
+        uni.showToast({ title: '回报组合主键无效，请刷新后重试', icon: 'none' });
+        return;
+      }
+      const payload = {};
+      ACTUAL_FIELDS.forEach((field) => {
+        const rawValue = normalizeActualValue(this.actualForm[field.key]);
+        payload[field.key] = rawValue ? Number(rawValue) : null;
+      });
+      this.actualSaving = true;
+      updateReturnCombinationActualMetrics(combinationId, payload).then((res) => {
+        if (res?.code !== 200) return;
+        this.detail = {
+          ...this.detail,
+          actualPrincipal: payload.actualPrincipal,
+          actualOdds: payload.actualOdds,
+          actualReturn: payload.actualReturn,
+        };
+        this.actualSavedForm = { ...this.actualForm };
+        this.autoCalculatedField = '';
+        this.actualCalculationTip = '实际执行数据已保存。';
+        uni.showToast({ title: '实际执行数据已保存', icon: 'success' });
+        // 保存接口不承接 APP 图片补全逻辑，重新拉取详情以保持图片与锁定状态一致。
+        this.refreshDetail(false);
+      }).catch(() => {
+        // request.js 已统一提示服务端语义错误，保留当前输入供用户修正后重试。
+      }).finally(() => {
+        this.actualSaving = false;
+      });
+    },
     deviationClass(value) {
       const number = Number(value || 0);
       if (number > 0) return 'is-positive';
@@ -260,6 +512,7 @@ export default {
         .then((res) => {
           if (res?.code === 200) {
             this.detail = { ...(this.detail || {}), ...(res.data || {}) };
+            this.syncActualForm(!this.actualFormLoaded);
           }
         })
         .catch(() => {

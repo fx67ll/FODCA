@@ -25,5 +25,18 @@ export function verifyReturnCombination(combinationId) {
   });
 }
 
+// APP 保存回报组合实际本金、实际倍率与实际回报；服务端同时校验方案引用锁定
+export function updateReturnCombinationActualMetrics(combinationId, data) {
+  const id = Number(combinationId);
+  if (!Number.isInteger(id) || id <= 0) {
+    return Promise.reject(new Error('回报组合主键无效'));
+  }
+  return request({
+    url: '/dortmund/return/updateReturnCombinationActualForApp/' + id,
+    method: 'post',
+    data,
+  });
+}
+
 // APP 上传回报组合图片时使用的接口路径，供 uni.uploadFile 直接拼接 baseUrl
 export const RETURN_IMAGE_UPLOAD_URL = '/dortmund/return/uploadReturnImageForApp/';
