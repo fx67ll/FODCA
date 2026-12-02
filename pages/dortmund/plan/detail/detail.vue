@@ -14,7 +14,7 @@
           <view class="plan-detail-tags">
             <text class="plan-detail-tag" :class="planVerificationClass">{{ planVerificationText }}</text>
             <text class="plan-detail-tag is-neutral">⚽ {{ matchRows.length }} 场</text>
-            <text class="plan-detail-tag is-neutral">🎯 {{ combinationRows.length }} 个组合</text>
+            <text class="plan-detail-tag is-neutral">🎯 {{ totalCombinationCount }} 个组合</text>
           </view>
         </view>
 
@@ -148,6 +148,88 @@
           <view v-else class="plan-detail-empty-line">方案暂未关联回报组合</view>
         </view>
 
+        <view class="plan-detail-section">
+          <view class="plan-detail-section-title">
+            <text class="plan-detail-section-icon">✨</text>
+            <text>手动补充回报组合</text>
+            <text class="plan-detail-count">{{ manualCombinationRows.length }}</text>
+          </view>
+          <view v-if="manualCombinationRows.length" class="plan-linked-list">
+            <view v-for="(combination, index) in manualCombinationRows" :key="combination._rowKey"
+              class="plan-linked-card is-manual" :style="combination._animationStyle">
+              <view class="plan-linked-head">
+                <view class="plan-linked-title-wrap">
+                  <text class="plan-manual-badge">手动补充 · {{ combination.combinationCode || '方案组合' }}</text>
+                  <text class="plan-linked-title">{{ combination.combinationTitle || '未命名手动补充组合' }}</text>
+                </view>
+                <text class="plan-status-tag is-success">已采用</text>
+              </view>
+              <view class="plan-combination-stats is-four">
+                <view class="plan-combination-stat">
+                  <text class="plan-combination-stat-label">组合倍率</text>
+                  <text class="plan-combination-stat-value">{{ formatNumber(combination.combinedOdds, 4) }}</text>
+                </view>
+                <view class="plan-combination-stat">
+                  <text class="plan-combination-stat-label">场次</text>
+                  <text class="plan-combination-stat-value">{{ combination._matchCount }}</text>
+                </view>
+                <view class="plan-combination-stat">
+                  <text class="plan-combination-stat-label">预计回报</text>
+                  <text class="plan-combination-stat-value">{{ formatNumber(combination.estimatedReturn) }}</text>
+                </view>
+                <view class="plan-combination-stat">
+                  <text class="plan-combination-stat-label">偏差金额</text>
+                  <text class="plan-combination-stat-value" :class="combination._deviationClass">
+                    {{ formatSignedNumber(combination.deviationAmount) }}
+                  </text>
+                </view>
+              </view>
+              <view class="plan-manual-actual">
+                <text class="plan-manual-subtitle">实际口径</text>
+                <view class="plan-manual-actual-grid">
+                  <view class="plan-manual-actual-item">
+                    <text>实际本金</text>
+                    <text class="plan-manual-actual-value">{{ formatNumber(combination.actualPrincipal) }}</text>
+                  </view>
+                  <view class="plan-manual-actual-item">
+                    <text>实际倍率</text>
+                    <text class="plan-manual-actual-value">{{ formatNumber(combination.actualOdds, 4) }}</text>
+                  </view>
+                  <view class="plan-manual-actual-item">
+                    <text>实际回报</text>
+                    <text class="plan-manual-actual-value">{{ formatNumber(combination.actualReturn) }}</text>
+                  </view>
+                </view>
+              </view>
+              <view class="plan-manual-match-list">
+                <view v-for="(match, matchIndex) in combination._matches" :key="match._rowKey"
+                  class="plan-manual-match">
+                  <view class="plan-manual-match-head">
+                    <text class="plan-manual-match-index">{{ matchIndex + 1 }}</text>
+                    <view class="plan-manual-match-copy">
+                      <text class="plan-manual-match-title">{{ match._matchup }}</text>
+                      <text class="plan-manual-match-time">🕒 {{ normalizeDateTime(match.matchTime) }}</text>
+                    </view>
+                    <text class="plan-manual-selection">{{ match._selectionText }}</text>
+                  </view>
+                  <view class="plan-manual-match-meta">
+                    <text>倍率 {{ formatNumber(match.oddsValueSnapshot, 4) }}</text>
+                    <text>{{ match.homeTeamName || '主队' }} VS {{ match.awayTeamName || '客队' }}</text>
+                  </view>
+                  <view v-if="match._images.length" class="plan-manual-images">
+                    <view v-for="image in match._images" :key="image.imageId" class="plan-manual-image"
+                      @click="previewManualImage(image.url, match._imageUrls)">
+                      <image class="plan-manual-image-thumb" :src="image.url" mode="aspectFill" />
+                    </view>
+                  </view>
+                  <text v-else class="plan-manual-no-image">暂无已购凭证</text>
+                </view>
+              </view>
+            </view>
+          </view>
+          <view v-else class="plan-detail-empty-line">方案暂未手动补充回报组合</view>
+        </view>
+
         <view class="plan-detail-bottom-space" />
       </template>
     </view>
@@ -162,6 +244,7 @@
 </template>
 
 <script>
+import config from '@/config';
 import { getPlanInfo } from '@/api/fx67ll/dortmund/plan';
 import {
   getReturnCombinationInfo,
@@ -173,6 +256,7 @@ import {
   matchResultLabel,
   normalizeDateTime,
   oddsResultLabels,
+  selectionTypeLabel,
   verificationClass,
   verificationLabel,
 } from '@/pages/dortmund/common/format';
@@ -199,6 +283,7 @@ export default {
         .replace(/\s+/g, ' ')
         .slice(0, 48) || '未命名方案';
     },
+    // 移动端方案指标全部来自服务端派生值，只读展示；不提供六项输入，也不在本地执行“任意两项推第三项”。
     expectedMetrics() {
       const value = this.detail;
       return [
@@ -224,6 +309,38 @@ export default {
         { label: '实际倍率', value: this.formatNumber(this.detail.planActualOdds, 4) },
         { label: '实际回报', value: this.formatNumber(this.detail.planActualReturn) },
       ];
+    },
+    // 方案手动补充组合只在移动端只读展示，不提供新增、编辑、删除或图片上传入口。
+    manualCombinationRows() {
+      const combinations = Array.isArray(this.detail.manualCombinations) ? this.detail.manualCombinations : [];
+      return combinations.map((combination, index) => {
+        const matches = (Array.isArray(combination.matches) ? combination.matches : []).map((match, matchIndex) => {
+          const images = (Array.isArray(match.images) ? match.images : [])
+            .filter((image) => image && image.imageId)
+            .map((image) => ({ ...image, url: this.resolveImageUrl(image.objectKey) }))
+            .filter((image) => image.url);
+          return {
+            ...match,
+            _rowKey: match.itemId || `${combination.combinationId || index}-${matchIndex}`,
+            _matchup: `${match.homeTeamName || '未知主队'} VS ${match.awayTeamName || '未知客队'}`,
+            _selectionText: selectionTypeLabel(match.selectionType),
+            _images: images,
+            _imageUrls: images.map((image) => image.url),
+          };
+        });
+        const deviation = Number(combination.deviationAmount || 0);
+        return {
+          ...combination,
+          _rowKey: `manual-${combination.combinationId || index}`,
+          _matchCount: matches.length,
+          _deviationClass: deviation > 0 ? 'is-positive' : deviation < 0 ? 'is-negative' : 'is-zero',
+          _animationStyle: `animation-delay: ${Math.min(index, 6) * 45}ms`,
+          _matches: matches,
+        };
+      });
+    },
+    totalCombinationCount() {
+      return this.combinationRows.length + this.manualCombinationRows.length;
     },
     // 小程序模板不支持在插值中调用方法，比赛卡片字段统一预计算
     matchRows() {
@@ -282,6 +399,17 @@ export default {
     normalizeId(value) {
       const id = Number(value);
       return Number.isInteger(id) && id > 0 ? id : null;
+    },
+    resolveImageUrl(objectKey) {
+      if (!objectKey) return '';
+      if (/^(https?:)?\/\//i.test(objectKey) || String(objectKey).startsWith('data:')) {
+        return objectKey;
+      }
+      return config.baseUrl + objectKey;
+    },
+    previewManualImage(current, urls) {
+      if (!current) return;
+      uni.previewImage({ current, urls: Array.isArray(urls) && urls.length ? urls : [current] });
     },
     oddsResultText(value) {
       const labels = oddsResultLabels(value);
