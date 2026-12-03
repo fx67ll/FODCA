@@ -211,8 +211,7 @@ export default {
       const failedCount = Number(item.combinationFailedCount || 0);
       const unverifiedCount = Number(item.combinationUnverifiedCount || 0);
       const actualReturn = Number(item.planActualReturn);
-      const expectedReturn = item.effectiveExpectedReturn ?? item.planExpectedReturn
-        ?? item.calculatedExpectedReturn;
+      const expectedReturn = item.planExpectedReturn;
       return {
         ...item,
         _title: this.compactTitle(item.planContent || item.planRemark, `方案 #${item.planId}`),

@@ -283,24 +283,14 @@ export default {
         .replace(/\s+/g, ' ')
         .slice(0, 48) || '未命名方案';
     },
-    // 移动端方案指标全部来自服务端派生值，只读展示；不提供六项输入，也不在本地执行“任意两项推第三项”。
+    // 移动端只读展示 Web 端完成自动汇总或手工修正后保存的六项最终确认值。
+    // 不提供六项输入，也不在本地执行“任意两项推第三项”。
     expectedMetrics() {
       const value = this.detail;
       return [
-        {
-          label: '预计本金',
-          value: this.formatNumber(value.effectiveExpectedPrincipal ?? value.planExpectedPrincipal
-            ?? value.calculatedExpectedPrincipal),
-        },
-        {
-          label: '预计倍率',
-          value: this.formatNumber(value.effectiveExpectedOdds ?? value.planExpectedOdds, 4),
-        },
-        {
-          label: '预计回报',
-          value: this.formatNumber(value.effectiveExpectedReturn ?? value.planExpectedReturn
-            ?? value.calculatedExpectedReturn),
-        },
+        { label: '预计本金', value: this.formatNumber(value.planExpectedPrincipal) },
+        { label: '预计倍率', value: this.formatNumber(value.planExpectedOdds, 4) },
+        { label: '预计回报', value: this.formatNumber(value.planExpectedReturn) },
       ];
     },
     actualMetrics() {
