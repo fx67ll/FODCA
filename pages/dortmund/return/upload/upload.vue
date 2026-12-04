@@ -3,7 +3,7 @@
     <view class="upload-hero">
       <view class="upload-hero-glow" />
       <view class="upload-hero-copy">
-        <text class="upload-hero-kicker">RETURN COMBINATION</text>
+        <text class="upload-hero-kicker">{{ manualMode ? 'PLAN MANUAL COMBINATION' : 'RETURN COMBINATION' }}</text>
         <text class="upload-hero-title">上传组合图片</text>
         <text class="upload-hero-desc">{{ detail.combinationTitle || '回报组合凭证' }}</text>
       </view>
@@ -63,7 +63,7 @@
 
       <view class="upload-tips">
         <text class="upload-tips-title">上传说明</text>
-        <text class="upload-tips-item">• 图片会直接绑定当前回报组合，不上传本地临时路径。</text>
+        <text class="upload-tips-item">• 图片会直接绑定当前{{ manualMode ? '手动补充回报组合' : '回报组合' }}，不上传本地临时路径。</text>
         <text class="upload-tips-item">• 单张上传失败不会阻断其余图片，可稍后重试。</text>
         <text class="upload-tips-item">• 上传完成后返回详情页即可核对图片顺序。</text>
       </view>
@@ -79,12 +79,15 @@
 import config from '@/config';
 import { getToken } from '@/utils/auth';
 import { getReturnCombinationInfo, RETURN_IMAGE_UPLOAD_URL } from '@/api/fx67ll/dortmund/return';
+import { getPlanInfo, getManualCombinationImageUploadUrl } from '@/api/fx67ll/dortmund/plan';
 
 export default {
   name: 'ReturnImageUploadPage',
   data() {
     return {
       combinationId: null,
+      planId: null,
+      manualMode: false,
       detail: {},
       loading: false,
       uploading: false,
@@ -109,7 +112,7 @@ export default {
     },
     canUpload() {
       return Boolean(this.detail.combinationId
-        && this.detail.adoptedFlag === 'Y'
+        && (this.manualMode || this.detail.adoptedFlag === 'Y')
         && this.remainingSlots > 0);
     },
   },
@@ -121,6 +124,16 @@ export default {
       return;
     }
     this.combinationId = id;
+    this.manualMode = String(options?.manual || '') === '1';
+    if (this.manualMode) {
+      const planId = this.normalizeId(options?.planId);
+      if (!planId) {
+        uni.showToast({ title: '方案主键缺失', icon: 'none' });
+        setTimeout(() => uni.navigateBack(), 500);
+        return;
+      }
+      this.planId = planId;
+    }
   },
   onShow() {
     if (this.combinationId) {
@@ -140,7 +153,10 @@ export default {
       if (showLoading) {
         this.loading = true;
       }
-      return getReturnCombinationInfo(this.combinationId)
+      const request = this.manualMode
+        ? this.loadManualCombinationDetail()
+        : getReturnCombinationInfo(this.combinationId);
+      return request
         .then((res) => {
           if (res?.code === 200) {
             this.detail = { ...(this.detail || {}), ...(res.data || {}) };
@@ -152,6 +168,27 @@ export default {
         .finally(() => {
           this.loading = false;
         });
+    },
+    // 手动补充组合只随方案详情返回，避免复用会拒绝 M 模式的通用组合详情接口。
+    loadManualCombinationDetail() {
+      return getPlanInfo(this.planId).then((res) => {
+        if (res?.code !== 200) return res;
+        const combinations = Array.isArray(res.data?.manualCombinations)
+          ? res.data.manualCombinations : [];
+        const combination = combinations.find(
+          (item) => String(item.combinationId) === String(this.combinationId),
+        );
+        if (!combination) {
+          throw new Error('未找到当前手动补充回报组合');
+        }
+        return {
+          code: 200,
+          data: {
+            ...combination,
+            adoptedFlag: combination.adoptedFlag || 'Y',
+          },
+        };
+      });
     },
     resolveImageUrl(objectKey) {
       if (!objectKey) return '';
@@ -199,7 +236,9 @@ export default {
     uploadOne(filePath) {
       return new Promise((resolve, reject) => {
         uni.uploadFile({
-          url: config.baseUrl + RETURN_IMAGE_UPLOAD_URL + this.combinationId,
+          url: config.baseUrl + (this.manualMode
+            ? getManualCombinationImageUploadUrl(this.planId, this.combinationId)
+            : RETURN_IMAGE_UPLOAD_URL + this.combinationId),
           filePath,
           name: 'file',
           header: { Authorization: 'Bearer ' + getToken() },

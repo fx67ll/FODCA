@@ -216,15 +216,25 @@
                     <text>倍率 {{ formatNumber(match.oddsValueSnapshot, 4) }}</text>
                     <text>{{ match.homeTeamName || '主队' }} VS {{ match.awayTeamName || '客队' }}</text>
                   </view>
-                  <view v-if="match._images.length" class="plan-manual-images">
-                    <view v-for="image in match._images" :key="image.imageId" class="plan-manual-image"
-                      @click="previewManualImage(image.url, match._imageUrls)">
-                      <image class="plan-manual-image-thumb" :src="image.url" mode="aspectFill" />
-                    </view>
-                  </view>
-                  <text v-else class="plan-manual-no-image">暂无已购凭证</text>
                 </view>
               </view>
+              <view class="plan-manual-images-head">
+                <text>组合凭证</text>
+                <text>{{ combination._imageCount }}/{{ maxImages }}</text>
+              </view>
+              <view v-if="combination._images.length" class="plan-manual-images">
+                <view v-for="image in combination._images" :key="image.imageId" class="plan-manual-image"
+                  @click="previewManualImage(image.url, combination._imageUrls)">
+                  <image class="plan-manual-image-thumb" :src="image.url" mode="aspectFill" />
+                </view>
+              </view>
+              <text v-else class="plan-manual-no-image">暂无已购凭证，上传后会随本条组合一并展示</text>
+              <button v-if="!combination._uploadDisabled" class="plan-action-btn is-upload plan-manual-upload-btn"
+                @click="openManualUploadPage(combination)">
+                <uni-icons type="camera" size="14" color="#ffffff" />
+                <text>上传组合凭证</text>
+              </button>
+              <text v-else class="plan-manual-image-limit">已达到 {{ maxImages }} 张凭证上限</text>
             </view>
           </view>
           <view v-else class="plan-detail-empty-line">方案暂未手动补充回报组合</view>
@@ -300,24 +310,22 @@ export default {
         { label: '实际回报', value: this.formatNumber(this.detail.planActualReturn) },
       ];
     },
-    // 方案手动补充组合只在移动端只读展示，不提供新增、编辑、删除或图片上传入口。
+    // 方案手动补充组合在移动端保持只读；凭证图片按整条组合展示并允许在详情页补充上传。
     manualCombinationRows() {
       const combinations = Array.isArray(this.detail.manualCombinations) ? this.detail.manualCombinations : [];
       return combinations.map((combination, index) => {
         const matches = (Array.isArray(combination.matches) ? combination.matches : []).map((match, matchIndex) => {
-          const images = (Array.isArray(match.images) ? match.images : [])
-            .filter((image) => image && image.imageId)
-            .map((image) => ({ ...image, url: this.resolveImageUrl(image.objectKey) }))
-            .filter((image) => image.url);
           return {
             ...match,
             _rowKey: match.itemId || `${combination.combinationId || index}-${matchIndex}`,
             _matchup: `${match.homeTeamName || '未知主队'} VS ${match.awayTeamName || '未知客队'}`,
             _selectionText: selectionTypeLabel(match.selectionType),
-            _images: images,
-            _imageUrls: images.map((image) => image.url),
           };
         });
+        const images = (Array.isArray(combination.images) ? combination.images : [])
+          .filter((image) => image && image.imageId)
+          .map((image) => ({ ...image, url: this.resolveImageUrl(image.objectKey) }))
+          .filter((image) => image.url);
         const deviation = Number(combination.deviationAmount || 0);
         return {
           ...combination,
@@ -326,6 +334,10 @@ export default {
           _deviationClass: deviation > 0 ? 'is-positive' : deviation < 0 ? 'is-negative' : 'is-zero',
           _animationStyle: `animation-delay: ${Math.min(index, 6) * 45}ms`,
           _matches: matches,
+          _images: images,
+          _imageUrls: images.map((image) => image.url),
+          _imageCount: images.length,
+          _uploadDisabled: images.length >= this.maxImages,
         };
       });
     },
@@ -503,6 +515,16 @@ export default {
       }
       uni.navigateTo({
         url: `/pages/dortmund/return/upload/upload?combinationId=${combination.combinationId}`,
+      });
+    },
+    openManualUploadPage(combination) {
+      if (!combination?.combinationId || !this.planId) return;
+      if (combination._uploadDisabled) {
+        uni.showToast({ title: '组合凭证已达到上限', icon: 'none' });
+        return;
+      }
+      uni.navigateTo({
+        url: `/pages/dortmund/return/upload/upload?manual=1&planId=${this.planId}&combinationId=${combination.combinationId}`,
       });
     },
     confirmVerify(combination) {

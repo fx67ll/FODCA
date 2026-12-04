@@ -559,13 +559,40 @@
   margin-top: 10rpx;
 }
 
+.plan-manual-images-head {
+  display: flex;
+  gap: 10rpx;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 13rpx;
+  margin-top: 14rpx;
+  border-top: 1rpx dashed #d9ebe1;
+
+  text {
+    font-size: 18rpx;
+    font-weight: 700;
+    color: #557164;
+  }
+
+  text:last-child {
+    padding: 3rpx 9rpx;
+    font-size: 16rpx;
+    font-weight: 650;
+    color: #2f8f5d;
+    background: #edf9f2;
+    border-radius: 999rpx;
+  }
+}
+
 .plan-manual-image {
   width: 104rpx;
   height: 104rpx;
   overflow: hidden;
   border: 2rpx solid #dff0e6;
   border-radius: 11rpx;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
 
   &:active {
     transform: scale(0.96);
@@ -583,6 +610,19 @@
   margin-top: 9rpx;
   font-size: 17rpx;
   color: #9caaa2;
+}
+
+.plan-manual-upload-btn {
+  width: 100%;
+  margin-top: 12rpx;
+}
+
+.plan-manual-image-limit {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 17rpx;
+  color: #9caaa2;
+  text-align: right;
 }
 
 .plan-linked-actions {

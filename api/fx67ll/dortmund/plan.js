@@ -16,3 +16,8 @@ export function getPlanInfo(planId) {
     method: 'get',
   });
 }
+
+// APP 上传方案内手动补充组合的整条组合凭证，不依赖管理端菜单权限
+export function getManualCombinationImageUploadUrl(planId, combinationId) {
+  return `/dortmund/plan/uploadManualCombinationImageForApp/${planId}/${combinationId}`;
+}
