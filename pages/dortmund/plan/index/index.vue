@@ -103,9 +103,15 @@
 
           <view class="plan-card-footer">
             <text class="plan-card-time">🕒 {{ normalizeDateTime(item.createTime) }}</text>
-            <view class="plan-card-view" @click.stop="openDetailPage(item)">
-              <text>查看</text>
-              <uni-icons type="right" size="12" color="#2ecc71" />
+            <view class="plan-card-actions">
+              <view class="plan-card-edit" @click.stop="openEditPage(item)">
+                <uni-icons type="compose" size="12" color="#4b8062" />
+                <text>编辑</text>
+              </view>
+              <view class="plan-card-view" @click.stop="openDetailPage(item)">
+                <text>查看</text>
+                <uni-icons type="right" size="12" color="#2ecc71" />
+              </view>
             </view>
           </view>
         </view>
@@ -117,6 +123,12 @@
         <text class="plan-empty-desc">可以尝试清空搜索条件，或下拉刷新重新加载。</text>
       </view>
     </z-paging-mini>
+
+    <!-- 新建入口与列表滚动解耦，避免长列表下需要回到顶部才能创建方案 -->
+    <view class="plan-create-fab" @click.stop="openCreatePlan">
+      <uni-icons type="plusempty" size="18" color="#ffffff" />
+      <text>新建方案</text>
+    </view>
   </view>
 </template>
 
@@ -282,6 +294,15 @@ export default {
       if (!item?.planId) return;
       uni.navigateTo({
         url: `/pages/dortmund/plan/detail/detail?planId=${item.planId}`,
+      });
+    },
+    openCreatePlan() {
+      uni.navigateTo({ url: '/pages/dortmund/plan/edit/edit' });
+    },
+    openEditPage(item) {
+      if (!item?.planId) return;
+      uni.navigateTo({
+        url: `/pages/dortmund/plan/edit/edit?planId=${item.planId}`,
       });
     },
   },

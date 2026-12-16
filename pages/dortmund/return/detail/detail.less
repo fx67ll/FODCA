@@ -80,6 +80,41 @@
   margin-top: 16rpx;
 }
 
+.return-adoption-toggle {
+  display: inline-flex;
+  gap: 6rpx;
+  align-items: center;
+  height: 54rpx;
+  padding: 0 16rpx;
+  margin: 18rpx 0 0;
+  font-size: 19rpx;
+  font-weight: 700;
+  color: #238c55;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1rpx solid rgba(255, 255, 255, 0.5);
+  border-radius: 999rpx;
+  box-shadow: 0 5rpx 14rpx rgba(14, 70, 38, 0.1);
+
+  &::after {
+    border: 0;
+  }
+
+  &.is-adopted {
+    color: #96631f;
+    background: #fff9ed;
+    border-color: #f0dfbd;
+  }
+
+  &.is-locked {
+    color: #68736d;
+    background: rgba(255, 255, 255, 0.72);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
 .return-detail-tag {
   padding: 5rpx 12rpx;
   font-size: 19rpx;

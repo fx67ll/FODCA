@@ -21,6 +21,14 @@
             <text v-if="detail.aiConfidence !== null && detail.aiConfidence !== undefined"
               class="return-detail-tag is-confidence">✨ 置信 {{ detail.aiConfidence }}%</text>
           </view>
+          <button v-if="detail.combinationId" class="return-adoption-toggle"
+            :class="{ 'is-adopted': detail.adoptedFlag === 'Y', 'is-locked': adoptionLocked }"
+            :disabled="adoptionUpdating" @click.stop="confirmToggleAdoption">
+            <uni-icons
+              :type="adoptionLocked ? 'locked' : (detail.adoptedFlag === 'Y' ? 'closeempty' : 'checkmarkempty')"
+              size="14" :color="detail.adoptedFlag === 'Y' ? '#9a641e' : '#238c55'" />
+            <text>{{ adoptionActionLabel }}</text>
+          </button>
         </view>
 
         <view class="return-detail-section return-actual-section" :class="{ 'is-locked': actualLocked }">
@@ -217,6 +225,7 @@
 import config from '@/config';
 import {
   getReturnCombinationInfo,
+  reviewReturnCombination,
   updateReturnCombinationActualMetrics,
   verifyReturnCombination,
 } from '@/api/fx67ll/dortmund/return';
@@ -264,6 +273,7 @@ export default {
       combinationId: null,
       loading: false,
       verifying: false,
+      adoptionUpdating: false,
       actualForm: {
         actualPrincipal: '',
         actualOdds: '',
@@ -315,6 +325,14 @@ export default {
     },
     actualLocked() {
       return Boolean(this.detail.planLinked);
+    },
+    adoptionLocked() {
+      return Boolean(this.detail.combinationId && this.detail.adoptedFlag === 'Y' && this.detail.planLinked);
+    },
+    adoptionActionLabel() {
+      if (this.adoptionLocked) return '方案引用中，暂不可取消采用';
+      if (this.adoptionUpdating) return '正在更新采用状态…';
+      return this.detail.adoptedFlag === 'Y' ? '取消采用此组合' : '采用此组合';
     },
     actualStateLabel() {
       return this.actualLocked ? '已锁定' : '可维护';
@@ -565,6 +583,39 @@ export default {
             this.doVerify();
           }
         },
+      });
+    },
+    // 与 Web 一致：方案引用时禁止取消采用；服务端仍会再次校验所有权与引用关系。
+    confirmToggleAdoption() {
+      if (!this.detail.combinationId || this.adoptionUpdating) return;
+      if (this.adoptionLocked) {
+        uni.showToast({ title: '该组合已被方案引用，需先从方案中移除', icon: 'none' });
+        return;
+      }
+      const nextFlag = this.detail.adoptedFlag === 'Y' ? 'N' : 'Y';
+      uni.showModal({
+        title: nextFlag === 'N' ? '取消采用' : '采用回报组合',
+        content: nextFlag === 'N'
+          ? '取消采用会释放组合并清空与执行相关的维护状态，是否继续？'
+          : '采用后可执行赛果核验、实际数据维护与凭证上传。是否继续？',
+        confirmColor: '#2ecc71',
+        success: (result) => {
+          if (result.confirm) this.doToggleAdoption(nextFlag);
+        },
+      });
+    },
+    doToggleAdoption(nextFlag) {
+      if (!this.detail.combinationId || this.adoptionUpdating) return;
+      const id = this.detail.combinationId;
+      this.adoptionUpdating = true;
+      reviewReturnCombination(id, nextFlag).then((res) => {
+        if (res?.code !== 200) return;
+        uni.showToast({ title: nextFlag === 'Y' ? '已采用该组合' : '已取消采用', icon: 'success' });
+        return this.refreshDetail(false);
+      }).catch(() => {
+        // request.js 已统一提示服务端语义错误
+      }).finally(() => {
+        this.adoptionUpdating = false;
       });
     },
     doVerify() {

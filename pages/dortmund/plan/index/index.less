@@ -340,6 +340,7 @@
   line-height: 1.65;
   color: #72857a;
   -webkit-box-orient: vertical;
+  line-clamp: 2;
   -webkit-line-clamp: 2;
 }
 
@@ -415,6 +416,28 @@
   border-top: 1rpx dashed #e2eee7;
 }
 
+.plan-card-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 12rpx;
+  align-items: center;
+}
+
+.plan-card-edit {
+  display: flex;
+  gap: 3rpx;
+  align-items: center;
+  padding: 8rpx 4rpx 8rpx 12rpx;
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #557765;
+  transition: opacity 0.15s ease;
+
+  &:active {
+    opacity: 0.55;
+  }
+}
+
 .plan-card-time {
   flex: 1;
   min-width: 0;
@@ -471,6 +494,35 @@
   font-size: 21rpx;
   line-height: 1.6;
   color: #8b9c91;
+}
+
+/* 固定右下角新建入口，与回报组合页面的主动作保持相同触达方式 */
+.plan-create-fab {
+  position: fixed;
+  right: 32rpx;
+  bottom: calc(38rpx + constant(safe-area-inset-bottom));
+  bottom: calc(38rpx + env(safe-area-inset-bottom));
+  z-index: 18;
+  display: flex;
+  gap: 7rpx;
+  align-items: center;
+  justify-content: center;
+  height: 76rpx;
+  padding: 0 24rpx;
+  font-size: 22rpx;
+  font-weight: 750;
+  color: #ffffff;
+  background: linear-gradient(135deg, #28bd68, #1e9e55);
+  border-radius: 999rpx;
+  box-shadow: 0 12rpx 28rpx rgba(29, 142, 76, 0.28);
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
+
+  &:active {
+    transform: scale(0.96);
+    box-shadow: 0 7rpx 18rpx rgba(29, 142, 76, 0.22);
+  }
 }
 
 @keyframes plan-card-rise {

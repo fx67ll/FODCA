@@ -294,6 +294,92 @@
   }
 }
 
+.return-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12rpx;
+  margin-top: 14rpx;
+}
+
+.return-quick-action {
+  display: flex;
+  gap: 9rpx;
+  align-items: center;
+  min-width: 0;
+  padding: 14rpx 14rpx 14rpx 12rpx;
+  border: 1rpx solid #dceee4;
+  border-radius: 18rpx;
+  box-shadow: 0 7rpx 16rpx rgba(37, 104, 64, 0.06);
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    background 0.16s ease;
+
+  &:active {
+    transform: scale(0.975);
+  }
+
+  &.is-analysis {
+    color: #ffffff;
+    background: linear-gradient(135deg, #1b8754, #39cd7e);
+    border-color: #2fbc72;
+    box-shadow: 0 8rpx 18rpx rgba(46, 183, 106, 0.2);
+
+    &:active {
+      box-shadow: 0 4rpx 10rpx rgba(46, 183, 106, 0.16);
+    }
+  }
+
+  &.is-history {
+    color: #2d5b42;
+    background: linear-gradient(135deg, #ffffff, #f1fbf5);
+
+    &:active {
+      background: #e9f8ef;
+    }
+  }
+}
+
+.return-quick-action-icon {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 42rpx;
+  height: 42rpx;
+  font-size: 21rpx;
+  background: rgba(255, 255, 255, 0.17);
+  border-radius: 13rpx;
+
+  .return-quick-action.is-history & {
+    background: #e8f8ee;
+  }
+}
+
+.return-quick-action-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.return-quick-action-title {
+  display: block;
+  overflow: hidden;
+  font-size: 21rpx;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.return-quick-action-desc {
+  display: block;
+  margin-top: 2rpx;
+  overflow: hidden;
+  font-size: 17rpx;
+  opacity: 0.74;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .return-card-wrap {
   padding: 0 28rpx 18rpx;
   animation: card-rise 0.36s ease both;
@@ -357,6 +443,7 @@
   line-height: 1.4;
   color: #203b2a;
   -webkit-box-orient: vertical;
+  line-clamp: 2;
   -webkit-line-clamp: 2;
 }
 
@@ -502,6 +589,45 @@
   padding-top: 14rpx;
   margin-top: 14rpx;
   border-top: 1rpx dashed #e2eee7;
+}
+
+.return-card-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.return-card-adopt {
+  display: flex;
+  gap: 3rpx;
+  align-items: center;
+  padding: 8rpx 10rpx;
+  font-size: 19rpx;
+  font-weight: 700;
+  color: #2d8f5a;
+  background: #effaf4;
+  border: 1rpx solid #d5eddf;
+  border-radius: 999rpx;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+
+  &.is-adopted {
+    color: #96631f;
+    background: #fff8ea;
+    border-color: #f0dfbb;
+  }
+
+  &.is-locked {
+    color: #98a29c;
+    background: #f3f6f4;
+    border-color: #e2e9e5;
+  }
+
+  &:active {
+    opacity: 0.65;
+    transform: scale(0.97);
+  }
 }
 
 .return-card-time {

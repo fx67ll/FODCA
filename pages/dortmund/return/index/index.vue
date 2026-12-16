@@ -75,6 +75,29 @@
               </view>
             </view>
           </view>
+
+          <view class="return-quick-actions">
+            <view class="return-quick-action is-analysis" @click.stop="openAnalysisPage">
+              <view class="return-quick-action-icon">
+                <text>✨</text>
+              </view>
+              <view class="return-quick-action-copy">
+                <text class="return-quick-action-title">发起分析</text>
+                <text class="return-quick-action-desc">选择比赛生成候选</text>
+              </view>
+              <uni-icons type="right" size="12" color="#ffffff" />
+            </view>
+            <view class="return-quick-action is-history" @click.stop="openBatchHistory">
+              <view class="return-quick-action-icon">
+                <text>📚</text>
+              </view>
+              <view class="return-quick-action-copy">
+                <text class="return-quick-action-title">历史批次</text>
+                <text class="return-quick-action-desc">查看进度与结果</text>
+              </view>
+              <uni-icons type="right" size="12" color="#2e9b61" />
+            </view>
+          </view>
         </view>
       </template>
 
@@ -134,9 +157,20 @@
 
               <view class="return-card-footer">
                 <text class="return-card-time">🕒 {{ normalizeDateTime(item.createTime) }}</text>
-                <view class="return-card-view" @click.stop="openDetailPage(item)">
-                  <text>查看</text>
-                  <uni-icons type="right" size="12" color="#2ecc71" />
+                <view class="return-card-footer-actions">
+                  <view class="return-card-adopt"
+                    :class="{ 'is-adopted': item.adoptedFlag === 'Y', 'is-locked': item._adoptionLocked }"
+                    @click.stop="confirmToggleAdoption(item)">
+                    <uni-icons
+                      :type="item._adoptionLocked ? 'locked' : (item.adoptedFlag === 'Y' ? 'closeempty' : 'checkmarkempty')"
+                      size="12"
+                      :color="item._adoptionLocked ? '#a4ada8' : (item.adoptedFlag === 'Y' ? '#a76820' : '#2e9b61')" />
+                    <text>{{ item._adoptionLabel }}</text>
+                  </view>
+                  <view class="return-card-view" @click.stop="openDetailPage(item)">
+                    <text>查看</text>
+                    <uni-icons type="right" size="12" color="#2ecc71" />
+                  </view>
                 </view>
               </view>
             </view>
@@ -155,7 +189,7 @@
 </template>
 
 <script>
-import { getReturnCombinationList, verifyReturnCombination } from '@/api/fx67ll/dortmund/return';
+import { getReturnCombinationList, reviewReturnCombination, verifyReturnCombination } from '@/api/fx67ll/dortmund/return';
 import {
   adoptionLabel,
   cardAnimationDelay,
@@ -207,6 +241,7 @@ export default {
         { text: '上传', style: { backgroundColor: '#e6a23c' } },
       ],
       verifyingId: null,
+      adoptionUpdatingId: null,
     };
   },
   computed: {
@@ -266,6 +301,10 @@ export default {
               _hasImage: Number(item.imageCount || 0) > 0,
               _animationDelay: cardAnimationDelay(index),
               _actionOptions: item.adoptedFlag === 'Y' ? this.adoptedActionOptions : this.baseActionOptions,
+              _adoptionLocked: item.adoptedFlag === 'Y' && Boolean(item.planLinked),
+              _adoptionLabel: item.adoptedFlag === 'Y'
+                ? (item.planLinked ? '方案引用' : '取消采用')
+                : '采用',
             }));
             this.$refs.paging.completeByTotal(rows, this.total);
             this.listReady = true;
@@ -345,6 +384,12 @@ export default {
         this.openUploadPage(item);
       }
     },
+    openAnalysisPage() {
+      uni.navigateTo({ url: '/pages/dortmund/return/analysis/analysis' });
+    },
+    openBatchHistory() {
+      uni.navigateTo({ url: '/pages/dortmund/return/history/index' });
+    },
     openDetailPage(item) {
       if (!item?.combinationId) return;
       uni.navigateTo({
@@ -359,6 +404,39 @@ export default {
       }
       uni.navigateTo({
         url: `/pages/dortmund/return/upload/upload?combinationId=${item.combinationId}`,
+      });
+    },
+    // 采用状态与 Web 使用同一服务端校验：方案已引用时禁止取消采用。
+    confirmToggleAdoption(item) {
+      if (!item || !item.combinationId || this.adoptionUpdatingId) return;
+      if (item._adoptionLocked) {
+        uni.showToast({ title: '该组合已被方案引用，需先从方案中移除', icon: 'none' });
+        return;
+      }
+      const nextFlag = item.adoptedFlag === 'Y' ? 'N' : 'Y';
+      const content = nextFlag === 'N'
+        ? '取消采用会释放组合并清空与执行相关的维护状态，是否继续？'
+        : '采用后可执行赛果核验、实际数据维护与凭证上传。是否继续？';
+      uni.showModal({
+        title: nextFlag === 'N' ? '取消采用' : '采用回报组合',
+        content,
+        confirmColor: '#2ecc71',
+        success: (result) => {
+          if (result.confirm) this.doToggleAdoption(item, nextFlag);
+        },
+      });
+    },
+    doToggleAdoption(item, nextFlag) {
+      if (!item?.combinationId || this.adoptionUpdatingId) return;
+      this.adoptionUpdatingId = item.combinationId;
+      reviewReturnCombination(item.combinationId, nextFlag).then((res) => {
+        if (res?.code !== 200) return;
+        uni.showToast({ title: nextFlag === 'Y' ? '已采用该组合' : '已取消采用', icon: 'success' });
+        this.refreshKeepingPosition();
+      }).catch(() => {
+        // request.js 已统一提示服务端语义错误
+      }).finally(() => {
+        this.adoptionUpdatingId = null;
       });
     },
     confirmVerify(item) {

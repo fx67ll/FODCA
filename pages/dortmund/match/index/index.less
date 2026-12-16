@@ -120,10 +120,96 @@
   opacity: 0.82;
 }
 
+.match-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10rpx;
+  margin-top: 14rpx;
+}
+
+.match-quick-action {
+  display: flex;
+  gap: 10rpx;
+  align-items: center;
+  min-width: 0;
+  height: 78rpx;
+  padding: 0 14rpx;
+  margin: 0;
+  text-align: left;
+  background: #ffffff;
+  border: 1rpx solid #deeee5;
+  border-radius: 18rpx;
+  box-shadow: 0 7rpx 18rpx rgba(33, 89, 56, 0.055);
+  transition:
+    transform 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+
+  &::after {
+    border: 0;
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &.is-prompt {
+    background: linear-gradient(135deg, #f0fbf5, #ffffff);
+  }
+
+  &.is-import {
+    background: linear-gradient(135deg, #f2f7ff, #ffffff);
+    border-color: #dfe8f3;
+  }
+}
+
+.match-quick-action-icon {
+  display: flex;
+  flex: 0 0 45rpx;
+  align-items: center;
+  justify-content: center;
+  width: 45rpx;
+  height: 45rpx;
+  font-size: 25rpx;
+  line-height: 1;
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  background: rgba(46, 204, 113, 0.1);
+  border-radius: 13rpx;
+}
+
+.match-quick-action.is-import .match-quick-action-icon {
+  background: rgba(73, 126, 209, 0.1);
+}
+
+.match-quick-action-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.match-quick-action-title {
+  overflow: hidden;
+  font-size: 20rpx;
+  font-weight: 800;
+  color: #315142;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.match-quick-action-desc {
+  margin-top: 3rpx;
+  overflow: hidden;
+  font-size: 15rpx;
+  color: #8b9b91;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .match-filter-card {
   position: relative;
   z-index: 3;
-  margin-top: -22rpx;
+  margin-top: 12rpx;
   padding: 18rpx 20rpx 14rpx;
   background: rgba(255, 255, 255, 0.98);
   border: 1rpx solid #daf1e3;
@@ -519,6 +605,7 @@
   color: #2e4637;
   word-break: break-all;
   -webkit-box-orient: vertical;
+  line-clamp: 2;
   -webkit-line-clamp: 2;
 }
 

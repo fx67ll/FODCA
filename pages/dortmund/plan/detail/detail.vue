@@ -51,6 +51,69 @@
           </view>
         </view>
 
+        <view class="plan-detail-section is-stats">
+          <view class="plan-stats-title-row">
+            <view class="plan-detail-section-title is-inline">
+              <text class="plan-detail-section-icon">📈</text>
+              <text>倍率选择统计</text>
+            </view>
+            <view class="plan-stats-summary">
+              <view class="plan-stats-summary-item is-selection">
+                <text class="plan-stats-summary-value">{{ oddsStatisticsSelectionCount }}</text>
+                <text class="plan-stats-summary-label">条选择</text>
+              </view>
+              <view class="plan-stats-summary-item is-match">
+                <text class="plan-stats-summary-value">{{ oddsStatisticsMatchCount }}</text>
+                <text class="plan-stats-summary-label">场覆盖</text>
+              </view>
+              <view class="plan-stats-summary-item is-combination">
+                <text class="plan-stats-summary-value">{{ oddsStatisticsCombinationCount }}</text>
+                <text class="plan-stats-summary-label">个组合</text>
+              </view>
+            </view>
+          </view>
+          <text class="plan-stats-subtitle">同一比赛与相同倍率赛果合并为一张卡片，集中展示选择类型、倍率快照与来源组合</text>
+
+          <view v-if="oddsStatisticsGroups.length" class="plan-stats-grid">
+            <view v-for="(group, groupIndex) in oddsStatisticsGroups" :key="group.key" class="plan-stats-card"
+              :style="{ animationDelay: `${Math.min(groupIndex, 8) * 45}ms` }">
+              <view class="plan-stats-card-head">
+                <text class="plan-stats-time">🕒 {{ normalizeDateTime(group.matchTime) }}</text>
+                <text class="plan-stats-item-count">{{ group.selections.length }} 项</text>
+              </view>
+              <view class="plan-stats-match">
+                <text class="plan-stats-team is-home">{{ group.homeTeamName || '主队' }}</text>
+                <text class="plan-stats-versus">VS</text>
+                <text class="plan-stats-team is-away">{{ group.awayTeamName || '客队' }}</text>
+              </view>
+              <text v-if="!group.homeTeamName && !group.awayTeamName" class="plan-stats-match-code">
+                {{ group.matchCode || `比赛 ${group.matchId || '-'}` }}
+              </text>
+              <view class="plan-stats-selections">
+                <view v-for="selection in group.selections" :key="selection.key" class="plan-stats-selection"
+                  :class="selection._selectionClass" @click="showOddsSelectionDetail(selection)">
+                  <text class="plan-stats-selection-label">{{ selectionLabel(selection.selectionType) }}</text>
+                  <text class="plan-stats-selection-value">{{ selection.oddsValues.length
+                    ? formatNumber(selection.oddsValues[0], 4) : '—' }}</text>
+                  <text v-if="selection.oddsValues.length > 1" class="plan-stats-selection-more">
+                    +{{ selection.oddsValues.length - 1 }}
+                  </text>
+                </view>
+              </view>
+              <view v-if="group.combinations.length" class="plan-stats-sources">
+                <text class="plan-stats-sources-label">来源组合</text>
+                <text v-for="combination in group.combinations" :key="combination.key" class="plan-stats-source">
+                  {{ combination.title }}
+                </text>
+              </view>
+            </view>
+          </view>
+          <view v-else class="plan-stats-empty">
+            <text class="plan-stats-empty-icon">📉</text>
+            <text>暂无已选择的倍率赛果记录</text>
+          </view>
+        </view>
+
         <view class="plan-detail-section">
           <view class="plan-detail-section-title">
             <text class="plan-detail-section-icon">📝</text>
@@ -246,6 +309,10 @@
 
     <view class="plan-detail-footer">
       <button class="plan-footer-back" @click="goBack">返回方案列表</button>
+      <button class="plan-footer-edit" @click="openEditPage">
+        <uni-icons type="compose" size="17" color="#ffffff" />
+        <text>编辑方案</text>
+      </button>
     </view>
 
     <!-- 关联比赛与回报组合详情共用赛果弹窗，保存后统一刷新方案执行事实 -->
@@ -271,6 +338,32 @@ import {
   verificationLabel,
 } from '@/pages/dortmund/common/format';
 import MatchResultPopup from '@/pages/dortmund/component/matchResultPopup/matchResultPopup.vue';
+
+const ODDS_SELECTION_ORDER = Object.freeze(['HW', 'DR', 'AW', 'HH', 'HD', 'HA']);
+
+function normalizeOddsSelectionType(value) {
+  return String(value || '').trim().toUpperCase();
+}
+
+function resolveOddsSelectionClass(value) {
+  const type = normalizeOddsSelectionType(value);
+  return ODDS_SELECTION_ORDER.includes(type) ? `is-${type.toLowerCase()}` : 'is-unknown';
+}
+
+function normalizeOddsResultKey(value) {
+  return String(value || '')
+    .split(',')
+    .map((item) => normalizeOddsSelectionType(item))
+    .filter(Boolean)
+    .sort()
+    .join(',');
+}
+
+function resolveOddsStatMatchKey(row) {
+  if (row.matchId !== null && row.matchId !== undefined) return `id:${row.matchId}`;
+  if (row.matchCode) return `code:${row.matchCode}`;
+  return `${row.homeTeamName || ''}|${row.awayTeamName || ''}|${row.matchTime || ''}`;
+}
 
 export default {
   name: 'PlanDetailPage',
@@ -310,7 +403,94 @@ export default {
         { label: '实际回报', value: this.formatNumber(this.detail.planActualReturn) },
       ];
     },
-    // 方案手动补充组合在移动端保持只读；凭证图片按整条组合展示并允许在详情页补充上传。
+    /**
+     * 同一比赛且倍率赛果一致的统计行合并为一张卡片。
+     * 选择类型按去重后的倍率快照展示，来源组合同步合并普通关联与手动补充组合。
+     */
+    oddsStatisticsGroups() {
+      const rows = Array.isArray(this.detail.oddsStatistics) ? this.detail.oddsStatistics : [];
+      const groupMap = new Map();
+      rows.forEach((row) => {
+        if (!row) return;
+        const key = `${resolveOddsStatMatchKey(row)}|${normalizeOddsResultKey(row.oddsResult)}`;
+        let group = groupMap.get(key);
+        if (!group) {
+          group = {
+            key,
+            matchId: row.matchId,
+            matchCode: row.matchCode,
+            homeTeamName: row.homeTeamName,
+            awayTeamName: row.awayTeamName,
+            matchTime: row.matchTime,
+            selectionMap: new Map(),
+            combinationMap: new Map(),
+          };
+          groupMap.set(key, group);
+        }
+        const selectionType = normalizeOddsSelectionType(row.selectionType) || '-';
+        let selection = group.selectionMap.get(selectionType);
+        if (!selection) {
+          selection = {
+            key: selectionType,
+            selectionType,
+            _selectionClass: resolveOddsSelectionClass(selectionType),
+            oddsValues: [],
+            oddsValueSet: new Set(),
+            sourceCombinations: [],
+          };
+          group.selectionMap.set(selectionType, selection);
+        }
+        const oddsValue = Number(row.oddsValueSnapshot);
+        if (Number.isFinite(oddsValue)) {
+          const oddsKey = oddsValue.toFixed(4);
+          if (!selection.oddsValueSet.has(oddsKey)) {
+            selection.oddsValueSet.add(oddsKey);
+            selection.oddsValues.push(oddsValue);
+          }
+        }
+        const combinationKey = row.combinationId ?? row.combinationCode ?? row.combinationTitle;
+        const combinationTitle = row.combinationTitle || row.combinationCode || '未命名组合';
+        if (combinationKey !== null && combinationKey !== undefined
+          && !group.combinationMap.has(combinationKey)) {
+          group.combinationMap.set(combinationKey, { key: combinationKey, title: combinationTitle });
+        }
+        if (!selection.sourceCombinations.includes(combinationTitle)) {
+          selection.sourceCombinations.push(combinationTitle);
+        }
+      });
+
+      return Array.from(groupMap.values()).map((group) => ({
+        ...group,
+        selections: Array.from(group.selectionMap.values()).sort((left, right) => {
+          const leftIndex = ODDS_SELECTION_ORDER.indexOf(left.selectionType);
+          const rightIndex = ODDS_SELECTION_ORDER.indexOf(right.selectionType);
+          return (leftIndex < 0 ? 99 : leftIndex) - (rightIndex < 0 ? 99 : rightIndex);
+        }),
+        combinations: Array.from(group.combinationMap.values()),
+      })).sort((left, right) => {
+        const leftTime = new Date(String(left.matchTime || '').replace(/-/g, '/')).getTime();
+        const rightTime = new Date(String(right.matchTime || '').replace(/-/g, '/')).getTime();
+        if (Number.isFinite(leftTime) && Number.isFinite(rightTime) && leftTime !== rightTime) {
+          return leftTime - rightTime;
+        }
+        return String(left.homeTeamName || '').localeCompare(String(right.homeTeamName || ''), 'zh-CN');
+      });
+    },
+    oddsStatisticsSelectionCount() {
+      return this.oddsStatisticsGroups.reduce((total, group) => total + group.selections.length, 0);
+    },
+    oddsStatisticsMatchCount() {
+      const ids = new Set(this.oddsStatisticsGroups.map((group) => group.matchId)
+        .filter((id) => id !== null && id !== undefined));
+      return ids.size || this.oddsStatisticsGroups.length;
+    },
+    oddsStatisticsCombinationCount() {
+      const keys = new Set();
+      this.oddsStatisticsGroups.forEach((group) => {
+        group.combinations.forEach((combination) => keys.add(String(combination.key)));
+      });
+      return keys.size;
+    },
     manualCombinationRows() {
       const combinations = Array.isArray(this.detail.manualCombinations) ? this.detail.manualCombinations : [];
       return combinations.map((combination, index) => {
@@ -402,6 +582,24 @@ export default {
       const id = Number(value);
       return Number.isInteger(id) && id > 0 ? id : null;
     },
+    selectionLabel(value) {
+      const type = normalizeOddsSelectionType(value);
+      return ODDS_SELECTION_ORDER.includes(type) ? selectionTypeLabel(type) : (value || '-');
+    },
+    showOddsSelectionDetail(selection) {
+      if (!selection) return;
+      const oddsText = selection.oddsValues.length
+        ? selection.oddsValues.map((value) => this.formatNumber(value, 4)).join('、')
+        : '未登记倍率快照';
+      const sourceText = selection.sourceCombinations.length
+        ? `\n来源：${selection.sourceCombinations.join('、')}` : '';
+      uni.showModal({
+        title: `${this.selectionLabel(selection.selectionType)} · 倍率快照`,
+        content: `${oddsText}${sourceText}`,
+        showCancel: false,
+        confirmColor: '#2ecc71',
+      });
+    },
     resolveImageUrl(objectKey) {
       if (!objectKey) return '';
       if (/^(https?:)?\/\//i.test(objectKey) || String(objectKey).startsWith('data:')) {
@@ -425,7 +623,7 @@ export default {
       return getPlanInfo(planId).then((res) => {
         if (serial !== this.loadSerial || res?.code !== 200) return null;
         this.detail = { ...(this.detail || {}), ...(res.data || {}) };
-        const ids = (this.detail.combinationIds || [])
+        const ids = (Array.isArray(this.detail.combinationIds) ? this.detail.combinationIds : [])
           .map((id) => this.normalizeId(id))
           .filter(Boolean);
         this.combinationRows = ids.map((id) => this.buildCombinationPlaceholder(id));
@@ -577,6 +775,11 @@ export default {
     },
     goBack() {
       uni.navigateBack();
+    },
+    openEditPage() {
+      const id = this.planId || this.detail.planId;
+      if (!id) return;
+      uni.navigateTo({ url: `/pages/dortmund/plan/edit/edit?planId=${id}` });
     },
   },
 };

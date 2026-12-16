@@ -33,3 +33,23 @@ export function updateMatchResult(data) {
     data: data,
   });
 }
+
+// 移动端只读校验比赛 JSON，提前返回赛季、球队、唯一性和倍率问题，不写入任何业务数据
+export function validateMatchJsonForApp(rows) {
+  return request({
+    url: '/dortmund/match/importJsonForApp/validate',
+    method: 'post',
+    data: rows,
+    timeout: 120000,
+  });
+}
+
+// 移动端导入确认勾选的比赛 JSON；后端整批校验并在任一失败时回滚
+export function importMatchJsonForApp(rows) {
+  return request({
+    url: '/dortmund/match/importJsonForApp',
+    method: 'post',
+    data: rows,
+    timeout: 120000,
+  });
+}

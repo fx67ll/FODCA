@@ -30,6 +30,23 @@
             </view>
           </view>
 
+          <view class="match-quick-actions">
+            <button class="match-quick-action is-prompt" @click="copyMatchImportPrompt">
+              <text class="match-quick-action-icon">📋</text>
+              <view class="match-quick-action-copy">
+                <text class="match-quick-action-title">复制采集提示词</text>
+                <text class="match-quick-action-desc">未来 7 天 · AI 标准 JSON</text>
+              </view>
+            </button>
+            <button class="match-quick-action is-import" @click="openMatchImportPage">
+              <text class="match-quick-action-icon">📥</text>
+              <view class="match-quick-action-copy">
+                <text class="match-quick-action-title">导入比赛 JSON</text>
+                <text class="match-quick-action-desc">粘贴 · 校验 · 选择写入</text>
+              </view>
+            </button>
+          </view>
+
           <view class="match-filter-card">
             <view class="match-search-row">
               <view class="match-search-input">
@@ -226,6 +243,7 @@
 
 <script>
 import { getMatchList } from '@/api/fx67ll/dortmund/match';
+import { buildMatchImportPrompt } from '@/pages/dortmund/common/matchImport';
 import {
   MATCH_RESULT_OPTIONS,
   ODDS_RESULT_OPTIONS,
@@ -540,6 +558,23 @@ export default {
         target.oddsResult = payload.oddsResult;
       }
       setTimeout(() => this.refreshKeepingPosition(), 260);
+    },
+    // 列表页直接复制与导入页完全一致的采集提示词，减少进入二级页后的重复动作。
+    copyMatchImportPrompt() {
+      uni.setClipboardData({
+        data: buildMatchImportPrompt(),
+        success: () => {
+          uni.showToast({ title: '采集提示词已复制', icon: 'success' });
+        },
+        fail: () => {
+          uni.showToast({ title: '复制失败，请稍后重试', icon: 'none' });
+        },
+      });
+    },
+    openMatchImportPage() {
+      uni.navigateTo({
+        url: '/pages/dortmund/match/import/import',
+      });
     },
     openDetailPage(item) {
       if (!item?.matchId) return;
