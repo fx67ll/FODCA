@@ -12,75 +12,100 @@
           <view class="dortmund-entry-hero">
             <view class="dortmund-entry-hero-glow dortmund-entry-hero-glow-one" />
             <view class="dortmund-entry-hero-glow dortmund-entry-hero-glow-two" />
-            <view class="dortmund-entry-hero-content">
-              <text class="dortmund-entry-hero-kicker">FODCS FREEDOM</text>
-              <view class="dortmund-entry-hero-title">
-                <text class="dortmund-entry-hero-emoji">🗒️</text>
-                <text>方案计划</text>
+            <view class="dortmund-entry-hero-main">
+              <view class="dortmund-entry-hero-content">
+                <text class="dortmund-entry-hero-kicker">FODCS FREEDOM</text>
+                <view class="dortmund-entry-hero-title">
+                  <text class="dortmund-entry-hero-emoji">🗒️</text>
+                  <text>方案计划</text>
+                </view>
+                <text class="dortmund-entry-hero-desc">查看方案口径、关联比赛与回报组合执行进度</text>
               </view>
-              <text class="dortmund-entry-hero-desc">查看方案口径、关联比赛与回报组合执行进度</text>
+              <view class="dortmund-entry-hero-mark">
+                <uni-icons type="compose" color="#ffffff" size="34" />
+              </view>
             </view>
-            <view class="dortmund-entry-hero-mark">
-              <uni-icons type="compose" color="#ffffff" size="34" />
-            </view>
-            <view class="dortmund-entry-hero-total">
-              <text class="dortmund-entry-hero-total-value">{{ total }}</text>
-              <text class="dortmund-entry-hero-total-label">个方案</text>
+            <view class="dortmund-entry-hero-bar">
+              <view class="dortmund-entry-triggers">
+                <view class="dortmund-entry-trigger" :class="{ 'is-active': actionsOpen }" @click.stop="toggleActionsPanel">
+                  <view class="dortmund-entry-trigger-icon">
+                    <uni-icons type="more-filled" size="16" color="#157744" />
+                  </view>
+                  <text class="dortmund-entry-trigger-label">更多操作</text>
+                  <view class="dortmund-entry-trigger-arrow">
+                    <uni-icons type="arrowdown" size="11" color="#157744" />
+                  </view>
+                </view>
+                <view class="dortmund-entry-trigger"
+                  :class="{ 'is-active': filterOpen, 'has-active-filter': hasActiveFilters }"
+                  @click.stop="toggleFilterPanel">
+                  <view class="dortmund-entry-trigger-icon">
+                    <uni-icons type="tune-filled" size="16" color="#157744" />
+                  </view>
+                  <text class="dortmund-entry-trigger-label">数据筛选</text>
+                  <view class="dortmund-entry-trigger-arrow">
+                    <uni-icons type="arrowdown" size="11" color="#157744" />
+                  </view>
+                </view>
+              </view>
+              <view class="dortmund-entry-hero-total">
+                <text class="dortmund-entry-hero-total-value">{{ total }}</text>
+                <text class="dortmund-entry-hero-total-label">个方案</text>
+              </view>
             </view>
           </view>
 
-          <view class="dortmund-entry-actions is-single">
-            <view class="dortmund-entry-action is-primary" @click.stop="openCreatePlan">
-              <view class="dortmund-entry-action-icon">
-                <uni-icons type="plusempty" size="20" color="#ffffff" />
-              </view>
-              <view class="dortmund-entry-action-copy">
-                <text class="dortmund-entry-action-title">新建方案</text>
-                <text class="dortmund-entry-action-desc">维护正文、关联组合与预计实际口径</text>
-              </view>
-              <view class="dortmund-entry-action-arrow">
-                <uni-icons type="right" size="13" color="#ffffff" />
+          <view class="dortmund-entry-collapse dortmund-entry-collapse-actions"
+            :class="{ 'is-open': actionsOpen }">
+            <view class="dortmund-entry-actions is-single">
+              <view class="dortmund-entry-action is-primary" @click.stop="openCreatePlan">
+                <view class="dortmund-entry-action-icon">
+                  <uni-icons type="plusempty" size="20" color="#208a55" />
+                </view>
+                <view class="dortmund-entry-action-copy">
+                  <text class="dortmund-entry-action-title">新建方案</text>
+                  <text class="dortmund-entry-action-desc">维护正文、关联组合与预计实际口径</text>
+                </view>
+                <view class="dortmund-entry-action-arrow">
+                  <uni-icons type="right" size="13" color="#208a55" />
+                </view>
               </view>
             </view>
           </view>
 
-          <view class="dortmund-entry-filter-card">
-            <view class="dortmund-entry-search-row">
-              <view class="dortmund-entry-search-input">
-                <uni-easyinput v-model="filters.keyword" prefixIcon="search" placeholder="搜索方案正文或备注"
-                  :inputBorder="false" confirmType="search" @confirm="reloadList" @clear="reloadList" />
+          <view class="dortmund-entry-collapse dortmund-entry-collapse-filter dortmund-entry-collapse-filter-plan"
+            :class="{ 'is-open': filterOpen }">
+            <view class="dortmund-entry-filter-card">
+              <view class="dortmund-entry-search-row">
+                <view class="dortmund-entry-search-input">
+                  <uni-easyinput v-model="filters.keyword" prefixIcon="search" placeholder="搜索方案正文或备注"
+                    :inputBorder="false" confirmType="search" @confirm="reloadList" @clear="reloadList" />
+                </view>
               </view>
-              <button class="dortmund-entry-filter-toggle" :class="{ 'is-active': filterOpen }"
-                @click="filterOpen = !filterOpen">
-                <uni-icons type="settings" size="16" :color="filterOpen ? '#ffffff' : '#2ecc71'" />
-                <text>{{ filterOpen ? '收起' : '筛选' }}</text>
-                <uni-icons class="dortmund-entry-filter-arrow" type="arrowdown" size="12"
-                  :color="filterOpen ? '#ffffff' : '#2ecc71'" />
-              </button>
-            </view>
 
-            <view v-if="filterOpen" class="dortmund-entry-advanced">
-              <view class="dortmund-entry-advanced-title">创建日期</view>
-              <view class="dortmund-entry-date-row">
-                <picker class="dortmund-entry-date-picker" mode="date" :value="filters.beginDate"
-                  @change="onBeginDateChange">
-                  <view class="dortmund-entry-date-value" :class="{ 'is-empty': !filters.beginDate }">
-                    <uni-icons type="calendar" size="15" color="#2ecc71" />
-                    <text>{{ filters.beginDate || '开始日期' }}</text>
-                  </view>
-                </picker>
-                <text class="dortmund-entry-date-separator">至</text>
-                <picker class="dortmund-entry-date-picker" mode="date" :value="filters.endDate"
-                  @change="onEndDateChange">
-                  <view class="dortmund-entry-date-value" :class="{ 'is-empty': !filters.endDate }">
-                    <uni-icons type="calendar" size="15" color="#2ecc71" />
-                    <text>{{ filters.endDate || '结束日期' }}</text>
-                  </view>
-                </picker>
-              </view>
-              <view class="dortmund-entry-advanced-footer">
-                <text class="dortmund-entry-advanced-tip">日期按自然日筛选，默认展示全部方案；下拉刷新可同步最新执行状态。</text>
-                <button class="dortmund-entry-reset-btn" @click="resetFilters">重置</button>
+              <view class="dortmund-entry-advanced">
+                <view class="dortmund-entry-advanced-title">创建日期</view>
+                <view class="dortmund-entry-date-row">
+                  <picker class="dortmund-entry-date-picker" mode="date" :value="filters.beginDate"
+                    @change="onBeginDateChange">
+                    <view class="dortmund-entry-date-value" :class="{ 'is-empty': !filters.beginDate }">
+                      <uni-icons type="calendar" size="15" color="#2ecc71" />
+                      <text>{{ filters.beginDate || '开始日期' }}</text>
+                    </view>
+                  </picker>
+                  <text class="dortmund-entry-date-separator">至</text>
+                  <picker class="dortmund-entry-date-picker" mode="date" :value="filters.endDate"
+                    @change="onEndDateChange">
+                    <view class="dortmund-entry-date-value" :class="{ 'is-empty': !filters.endDate }">
+                      <uni-icons type="calendar" size="15" color="#2ecc71" />
+                      <text>{{ filters.endDate || '结束日期' }}</text>
+                    </view>
+                  </picker>
+                </view>
+                <view class="dortmund-entry-advanced-footer">
+                  <text class="dortmund-entry-advanced-tip">日期按自然日筛选，默认展示全部方案；下拉刷新可同步最新执行状态。</text>
+                  <button class="dortmund-entry-reset-btn" @click="resetFilters">重置</button>
+                </view>
               </view>
             </view>
           </view>
@@ -168,6 +193,7 @@ export default {
       currentScrollTop: 0,
       pendingRestoreTop: null,
       filterOpen: false,
+      actionsOpen: false,
       filters: {
         keyword: '',
         beginDate: '',
@@ -176,6 +202,13 @@ export default {
     };
   },
   computed: {
+    hasActiveFilters() {
+      return Boolean(
+        String(this.filters.keyword || '').trim()
+        || this.filters.beginDate
+        || this.filters.endDate,
+      );
+    },
     // 与回报组合、比赛记录列表共用 H5 固定导航下的内容区偏移修正
     pagingStyle() {
       const style = {};
@@ -276,9 +309,23 @@ export default {
       this.filters.endDate = event.detail.value || '';
       this.validateDateRange() && this.reloadList();
     },
+    toggleActionsPanel() {
+      const next = !this.actionsOpen;
+      if (next && this.filterOpen) uni.hideKeyboard();
+      this.actionsOpen = next;
+      if (next) this.filterOpen = false;
+    },
+    toggleFilterPanel() {
+      const next = !this.filterOpen;
+      if (!next) uni.hideKeyboard();
+      this.filterOpen = next;
+      if (next) this.actionsOpen = false;
+    },
     resetFilters() {
+      uni.hideKeyboard();
       this.filters = { keyword: '', beginDate: '', endDate: '' };
       this.filterOpen = false;
+      this.actionsOpen = false;
       this.reloadList();
     },
     handleScrollTopChange(value) {

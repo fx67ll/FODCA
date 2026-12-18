@@ -7,162 +7,187 @@
       <template v-slot:refresher="{ refresherStatus }">
         <refreshIndicator :status="refresherStatus" />
       </template>
-      <!-- 顶部固定区：标题、比赛球队搜索和赛果筛选不随列表滚动 -->
+      <!-- 顶部固定区：标题卡内按需展开更多操作与数据筛选，减少常驻空间占用 -->
       <template v-slot:top>
         <view class="dortmund-entry-top">
           <view class="dortmund-entry-hero">
             <view class="dortmund-entry-hero-glow dortmund-entry-hero-glow-one" />
             <view class="dortmund-entry-hero-glow dortmund-entry-hero-glow-two" />
-            <view class="dortmund-entry-hero-content">
-              <text class="dortmund-entry-hero-kicker">FODCS FREEDOM</text>
-              <view class="dortmund-entry-hero-title">
-                <text class="dortmund-entry-hero-emoji">⚽️</text>
-                <text>比赛历史记录</text>
+            <view class="dortmund-entry-hero-main">
+              <view class="dortmund-entry-hero-content">
+                <text class="dortmund-entry-hero-kicker">FODCS FREEDOM</text>
+                <view class="dortmund-entry-hero-title">
+                  <text class="dortmund-entry-hero-emoji">⚽️</text>
+                  <text>比赛历史记录</text>
+                </view>
+                <text class="dortmund-entry-hero-desc">回看比赛编排，补录比赛结果与倍率赛果</text>
               </view>
-              <text class="dortmund-entry-hero-desc">回看比赛编排，补录比赛结果与倍率赛果</text>
-            </view>
-            <view class="dortmund-entry-hero-mark">
-              <uni-icons type="flag" color="#ffffff" size="34" />
-            </view>
-            <view class="dortmund-entry-hero-total">
-              <text class="dortmund-entry-hero-total-value">{{ total }}</text>
-              <text class="dortmund-entry-hero-total-label">场比赛</text>
-            </view>
-          </view>
-
-          <view class="dortmund-entry-actions">
-            <view class="dortmund-entry-action is-surface" @click="copyMatchImportPrompt">
-              <view class="dortmund-entry-action-icon">
-                <uni-icons type="paperclip" size="20" color="#248c57" />
-              </view>
-              <view class="dortmund-entry-action-copy">
-                <text class="dortmund-entry-action-title">复制采集提示词</text>
-                <text class="dortmund-entry-action-desc">未来 7 天 · AI 标准 JSON</text>
-              </view>
-              <view class="dortmund-entry-action-arrow">
-                <uni-icons type="right" size="13" color="#248c57" />
+              <view class="dortmund-entry-hero-mark">
+                <uni-icons type="flag" color="#ffffff" size="34" />
               </view>
             </view>
-            <view class="dortmund-entry-action is-accent" @click="openMatchImportPage">
-              <view class="dortmund-entry-action-icon">
-                <uni-icons type="download" size="20" color="#3f73bf" />
-              </view>
-              <view class="dortmund-entry-action-copy">
-                <text class="dortmund-entry-action-title">导入比赛 JSON</text>
-                <text class="dortmund-entry-action-desc">粘贴 · 校验 · 选择写入</text>
-              </view>
-              <view class="dortmund-entry-action-arrow">
-                <uni-icons type="right" size="13" color="#3f73bf" />
-              </view>
-            </view>
-          </view>
-
-          <view class="dortmund-entry-filter-card">
-            <view class="dortmund-entry-search-row">
-              <view class="dortmund-entry-search-input">
-                <uni-easyinput v-model="filters.keyword" prefixIcon="search" placeholder="搜索主队或客队" :inputBorder="false"
-                  confirmType="search" @confirm="reloadList" @clear="reloadList" />
-              </view>
-              <button class="dortmund-entry-filter-toggle" :class="{ 'is-active': filterOpen }"
-                @click="filterOpen = !filterOpen">
-                <uni-icons type="settings" size="16" :color="filterOpen ? '#ffffff' : '#2ecc71'" />
-                <text>{{ filterOpen ? '收起' : '筛选' }}</text>
-                <uni-icons class="dortmund-entry-filter-arrow" type="arrowdown" size="12"
-                  :color="filterOpen ? '#ffffff' : '#2ecc71'" />
-              </button>
-            </view>
-
-            <scroll-view scroll-x class="dortmund-entry-chip-scroll" :show-scrollbar="false">
-              <view class="dortmund-entry-chip-row">
-                <view v-for="option in resultScopeOptions" :key="option.value" class="dortmund-entry-chip"
-                  :class="['dortmund-entry-chip', filters.resultScope === option.value ? 'is-active' : '', option.className]"
-                  @click="selectResultScope(option.value)">
-                  <text>{{ option.text }}</text>
+            <view class="dortmund-entry-hero-bar">
+              <view class="dortmund-entry-triggers">
+                <view class="dortmund-entry-trigger" :class="{ 'is-active': actionsOpen }" @click.stop="toggleActionsPanel">
+                  <view class="dortmund-entry-trigger-icon">
+                    <uni-icons type="more-filled" size="16" color="#157744" />
+                  </view>
+                  <text class="dortmund-entry-trigger-label">更多操作</text>
+                  <view class="dortmund-entry-trigger-arrow">
+                    <uni-icons type="arrowdown" size="11" color="#157744" />
+                  </view>
+                </view>
+                <view class="dortmund-entry-trigger"
+                  :class="{ 'is-active': filterOpen, 'has-active-filter': hasActiveFilters }"
+                  @click.stop="toggleFilterPanel">
+                  <view class="dortmund-entry-trigger-icon">
+                    <uni-icons type="tune-filled" size="16" color="#157744" />
+                  </view>
+                  <text class="dortmund-entry-trigger-label">数据筛选</text>
+                  <view class="dortmund-entry-trigger-arrow">
+                    <uni-icons type="arrowdown" size="11" color="#157744" />
+                  </view>
                 </view>
               </view>
-            </scroll-view>
+              <view class="dortmund-entry-hero-total">
+                <text class="dortmund-entry-hero-total-value">{{ total }}</text>
+                <text class="dortmund-entry-hero-total-label">场比赛</text>
+              </view>
+            </view>
+          </view>
 
-            <view v-if="filterOpen" class="dortmund-entry-advanced">
-              <view class="dortmund-entry-advanced-title">比赛结果</view>
-              <scroll-view scroll-x class="dortmund-entry-advanced-scroll" :show-scrollbar="false">
-                <view class="dortmund-entry-advanced-chip-row">
-                  <view class="dortmund-entry-advanced-chip"
-                    :class="{ 'is-active': !filters.matchResultFilter && (!filters.resultScope || filters.resultScope === 'ALL') }"
-                    @click="clearMatchResultFilter">
-                    <text>全部赛果</text>
-                  </view>
-                  <view v-for="option in matchResultFilterOptions" :key="option.value" class="dortmund-entry-advanced-chip"
-                    :class="{ 'is-active': filters.matchResultFilter === option.value }"
-                    @click="selectMatchResultFilter(option.value)">
+          <view class="dortmund-entry-collapse dortmund-entry-collapse-actions"
+            :class="{ 'is-open': actionsOpen }">
+            <view class="dortmund-entry-actions">
+              <view class="dortmund-entry-action is-surface" @click.stop="copyMatchImportPrompt">
+                <view class="dortmund-entry-action-icon">
+                  <uni-icons type="paperclip" size="20" color="#248c57" />
+                </view>
+                <view class="dortmund-entry-action-copy">
+                  <text class="dortmund-entry-action-title">复制采集提示词</text>
+                  <text class="dortmund-entry-action-desc">未来 7 天 · AI 标准 JSON</text>
+                </view>
+                <view class="dortmund-entry-action-arrow">
+                  <uni-icons type="right" size="13" color="#248c57" />
+                </view>
+              </view>
+              <view class="dortmund-entry-action is-accent" @click.stop="openMatchImportPage">
+                <view class="dortmund-entry-action-icon">
+                  <uni-icons type="download" size="20" color="#3f73bf" />
+                </view>
+                <view class="dortmund-entry-action-copy">
+                  <text class="dortmund-entry-action-title">导入比赛 JSON</text>
+                  <text class="dortmund-entry-action-desc">粘贴 · 校验 · 选择写入</text>
+                </view>
+                <view class="dortmund-entry-action-arrow">
+                  <uni-icons type="right" size="13" color="#3f73bf" />
+                </view>
+              </view>
+            </view>
+          </view>
+
+          <view class="dortmund-entry-collapse dortmund-entry-collapse-filter dortmund-entry-collapse-filter-match"
+            :class="{ 'is-open': filterOpen }">
+            <view class="dortmund-entry-filter-card">
+              <view class="dortmund-entry-search-row">
+                <view class="dortmund-entry-search-input">
+                  <uni-easyinput v-model="filters.keyword" prefixIcon="search" placeholder="搜索主队或客队" :inputBorder="false"
+                    confirmType="search" @confirm="reloadList" @clear="reloadList" />
+                </view>
+              </view>
+
+              <scroll-view scroll-x class="dortmund-entry-chip-scroll" :show-scrollbar="false">
+                <view class="dortmund-entry-chip-row">
+                  <view v-for="option in resultScopeOptions" :key="option.value" class="dortmund-entry-chip"
+                    :class="['dortmund-entry-chip', filters.resultScope === option.value ? 'is-active' : '', option.className]"
+                    @click="selectResultScope(option.value)">
                     <text>{{ option.text }}</text>
                   </view>
                 </view>
               </scroll-view>
-              <view class="dortmund-entry-advanced-title">倍率赛果</view>
-              <scroll-view scroll-x class="dortmund-entry-advanced-scroll" :show-scrollbar="false">
-                <view class="dortmund-entry-advanced-chip-row">
-                  <view class="dortmund-entry-advanced-chip"
-                    :class="{ 'is-active': !filters.oddsResultFilters.length && (!filters.resultScope || filters.resultScope === 'ALL') }"
-                    @click="clearOddsFilters">
-                    <text>全部倍率</text>
+
+              <view class="dortmund-entry-advanced">
+                <view class="dortmund-entry-advanced-title">比赛结果</view>
+                <scroll-view scroll-x class="dortmund-entry-advanced-scroll" :show-scrollbar="false">
+                  <view class="dortmund-entry-advanced-chip-row">
+                    <view class="dortmund-entry-advanced-chip"
+                      :class="{ 'is-active': !filters.matchResultFilter && (!filters.resultScope || filters.resultScope === 'ALL') }"
+                      @click="clearMatchResultFilter">
+                      <text>全部赛果</text>
+                    </view>
+                    <view v-for="option in matchResultFilterOptions" :key="option.value" class="dortmund-entry-advanced-chip"
+                      :class="{ 'is-active': filters.matchResultFilter === option.value }"
+                      @click="selectMatchResultFilter(option.value)">
+                      <text>{{ option.text }}</text>
+                    </view>
                   </view>
-                  <view v-for="option in oddsFilterOptions" :key="option.value" class="dortmund-entry-advanced-chip"
-                    :class="{ 'is-active': oddsFilterMap[option.value] }" @click="toggleOddsFilter(option.value)">
-                    <text>{{ option.text }}</text>
+                </scroll-view>
+                <view class="dortmund-entry-advanced-title">倍率赛果</view>
+                <scroll-view scroll-x class="dortmund-entry-advanced-scroll" :show-scrollbar="false">
+                  <view class="dortmund-entry-advanced-chip-row">
+                    <view class="dortmund-entry-advanced-chip"
+                      :class="{ 'is-active': !filters.oddsResultFilters.length && (!filters.resultScope || filters.resultScope === 'ALL') }"
+                      @click="clearOddsFilters">
+                      <text>全部倍率</text>
+                    </view>
+                    <view v-for="option in oddsFilterOptions" :key="option.value" class="dortmund-entry-advanced-chip"
+                      :class="{ 'is-active': oddsFilterMap[option.value] }" @click="toggleOddsFilter(option.value)">
+                      <text>{{ option.text }}</text>
+                    </view>
+                  </view>
+                </scroll-view>
+                <view class="dortmund-entry-advanced-title">比赛时间</view>
+                <view class="dortmund-entry-datetime-row">
+                  <view class="dortmund-entry-datetime-field">
+                    <picker class="dortmund-entry-date-picker" mode="date" :value="filters.beginMatchTime"
+                      @change="onBeginDateChange">
+                      <view class="dortmund-entry-date-value" :class="{ 'is-empty': !filters.beginMatchTime }">
+                        <uni-icons type="calendar" size="15" color="#2ecc71" />
+                        <text>{{ filters.beginMatchTime || '开始日期' }}</text>
+                      </view>
+                    </picker>
+                    <picker class="dortmund-entry-date-picker" mode="multiSelector" :range="clockColumns"
+                      :value="beginClockIndexes" :disabled="!filters.beginMatchTime" @change="onBeginClockChange">
+                      <view class="dortmund-entry-date-value is-clock" :class="{ 'is-empty': !filters.beginMatchTime }">
+                        <uni-icons type="clock" size="15" color="#2ecc71" />
+                        <text>{{ filters.beginClock }}</text>
+                      </view>
+                    </picker>
+                  </view>
+                  <text class="dortmund-entry-date-separator">至</text>
+                  <view class="dortmund-entry-datetime-field">
+                    <picker class="dortmund-entry-date-picker" mode="date" :value="filters.endMatchTime"
+                      @change="onEndDateChange">
+                      <view class="dortmund-entry-date-value" :class="{ 'is-empty': !filters.endMatchTime }">
+                        <uni-icons type="calendar" size="15" color="#2ecc71" />
+                        <text>{{ filters.endMatchTime || '结束日期' }}</text>
+                      </view>
+                    </picker>
+                    <picker class="dortmund-entry-date-picker" mode="multiSelector" :range="clockColumns"
+                      :value="endClockIndexes"
+                      :disabled="!filters.endMatchTime" @change="onEndClockChange">
+                      <view class="dortmund-entry-date-value is-clock" :class="{ 'is-empty': !filters.endMatchTime }">
+                        <uni-icons type="clock" size="15" color="#2ecc71" />
+                        <text>{{ filters.endClock }}</text>
+                      </view>
+                    </picker>
                   </view>
                 </view>
-              </scroll-view>
-              <view class="dortmund-entry-advanced-title">比赛时间</view>
-              <view class="dortmund-entry-datetime-row">
-                <view class="dortmund-entry-datetime-field">
-                  <picker class="dortmund-entry-date-picker" mode="date" :value="filters.beginMatchTime"
-                    @change="onBeginDateChange">
-                    <view class="dortmund-entry-date-value" :class="{ 'is-empty': !filters.beginMatchTime }">
-                      <uni-icons type="calendar" size="15" color="#2ecc71" />
-                      <text>{{ filters.beginMatchTime || '开始日期' }}</text>
-                    </view>
-                  </picker>
-                  <picker class="dortmund-entry-date-picker" mode="multiSelector" :range="clockColumns"
-                    :value="beginClockIndexes" :disabled="!filters.beginMatchTime" @change="onBeginClockChange">
-                    <view class="dortmund-entry-date-value is-clock" :class="{ 'is-empty': !filters.beginMatchTime }">
-                      <uni-icons type="clock" size="15" color="#2ecc71" />
-                      <text>{{ filters.beginClock }}</text>
-                    </view>
-                  </picker>
+                <view class="dortmund-entry-advanced-title">比赛时间排序</view>
+                <view class="dortmund-entry-option-row">
+                  <view class="dortmund-entry-advanced-chip" :class="{ 'is-active': filters.matchTimeSort === 'desc' }"
+                    @click="selectMatchTimeSort('desc')">
+                    <text>最新优先</text>
+                  </view>
+                  <view class="dortmund-entry-advanced-chip" :class="{ 'is-active': filters.matchTimeSort === 'asc' }"
+                    @click="selectMatchTimeSort('asc')">
+                    <text>最早优先</text>
+                  </view>
                 </view>
-                <text class="dortmund-entry-date-separator">至</text>
-                <view class="dortmund-entry-datetime-field">
-                  <picker class="dortmund-entry-date-picker" mode="date" :value="filters.endMatchTime"
-                    @change="onEndDateChange">
-                    <view class="dortmund-entry-date-value" :class="{ 'is-empty': !filters.endMatchTime }">
-                      <uni-icons type="calendar" size="15" color="#2ecc71" />
-                      <text>{{ filters.endMatchTime || '结束日期' }}</text>
-                    </view>
-                  </picker>
-                  <picker class="dortmund-entry-date-picker" mode="multiSelector" :range="clockColumns"
-                    :value="endClockIndexes"
-                    :disabled="!filters.endMatchTime" @change="onEndClockChange">
-                    <view class="dortmund-entry-date-value is-clock" :class="{ 'is-empty': !filters.endMatchTime }">
-                      <uni-icons type="clock" size="15" color="#2ecc71" />
-                      <text>{{ filters.endClock }}</text>
-                    </view>
-                  </picker>
+                <view class="dortmund-entry-advanced-footer">
+                  <text class="dortmund-entry-advanced-tip">快捷范围与高级赛果条件互斥；时间精确到秒，排序对全部筛选结果生效。</text>
+                  <button class="dortmund-entry-reset-btn" @click="resetFilters">重置</button>
                 </view>
-              </view>
-              <view class="dortmund-entry-advanced-title">比赛时间排序</view>
-              <view class="dortmund-entry-option-row">
-                <view class="dortmund-entry-advanced-chip" :class="{ 'is-active': filters.matchTimeSort === 'desc' }"
-                  @click="selectMatchTimeSort('desc')">
-                  <text>最新优先</text>
-                </view>
-                <view class="dortmund-entry-advanced-chip" :class="{ 'is-active': filters.matchTimeSort === 'asc' }"
-                  @click="selectMatchTimeSort('asc')">
-                  <text>最早优先</text>
-                </view>
-              </view>
-              <view class="dortmund-entry-advanced-footer">
-                <text class="dortmund-entry-advanced-tip">快捷范围与高级赛果条件互斥；时间精确到秒，排序对全部筛选结果生效。</text>
-                <button class="dortmund-entry-reset-btn" @click="resetFilters">重置</button>
               </view>
             </view>
           </view>
@@ -281,6 +306,7 @@ export default {
       currentScrollTop: 0,
       pendingRestoreTop: null,
       filterOpen: false,
+      actionsOpen: false,
       filters: {
         keyword: '',
         resultScope: 'PENDING',
@@ -311,6 +337,17 @@ export default {
     };
   },
   computed: {
+    hasActiveFilters() {
+      return Boolean(
+        String(this.filters.keyword || '').trim()
+        || this.filters.resultScope !== 'PENDING'
+        || this.filters.matchResultFilter
+        || this.filters.oddsResultFilters.length
+        || this.filters.beginMatchTime
+        || this.filters.endMatchTime
+        || this.filters.matchTimeSort !== 'desc',
+      );
+    },
     // 时间筛选支持时分秒三列；与 Web 的 datetimerange 秒级口径一致。
     clockColumns() {
       const pad = (value) => String(value).padStart(2, '0');
@@ -524,7 +561,20 @@ export default {
       this.filters.matchTimeSort = next;
       this.reloadList();
     },
+    toggleActionsPanel() {
+      const next = !this.actionsOpen;
+      if (next && this.filterOpen) uni.hideKeyboard();
+      this.actionsOpen = next;
+      if (next) this.filterOpen = false;
+    },
+    toggleFilterPanel() {
+      const next = !this.filterOpen;
+      if (!next) uni.hideKeyboard();
+      this.filterOpen = next;
+      if (next) this.actionsOpen = false;
+    },
     resetFilters() {
+      uni.hideKeyboard();
       this.filters = {
         keyword: '',
         resultScope: 'PENDING',
@@ -539,6 +589,7 @@ export default {
       this.beginClockIndexes = [0, 0, 0];
       this.endClockIndexes = [23, 59, 59];
       this.filterOpen = false;
+      this.actionsOpen = false;
       this.reloadList();
     },
     matchStatusLabel(value) {

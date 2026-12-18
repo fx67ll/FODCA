@@ -7,100 +7,125 @@
       <template v-slot:refresher="{ refresherStatus }">
         <refreshIndicator :status="refresherStatus" />
       </template>
-      <!-- 顶部固定区：与列表滚动解耦，搜索和状态筛选始终可操作 -->
+      <!-- 顶部固定区：标题卡内按需展开更多操作与数据筛选，减少常驻空间占用 -->
       <template v-slot:top>
         <view class="dortmund-entry-top">
           <view class="dortmund-entry-hero">
             <view class="dortmund-entry-hero-glow dortmund-entry-hero-glow-one" />
             <view class="dortmund-entry-hero-glow dortmund-entry-hero-glow-two" />
-            <view class="dortmund-entry-hero-content">
-              <text class="dortmund-entry-hero-kicker">FODCS FREEDOM</text>
-              <view class="dortmund-entry-hero-title">
-                <text class="dortmund-entry-hero-emoji">🎯</text>
-                <text>回报组合记录</text>
+            <view class="dortmund-entry-hero-main">
+              <view class="dortmund-entry-hero-content">
+                <text class="dortmund-entry-hero-kicker">FODCS FREEDOM</text>
+                <view class="dortmund-entry-hero-title">
+                  <text class="dortmund-entry-hero-emoji">🎯</text>
+                  <text>回报组合记录</text>
+                </view>
+                <text class="dortmund-entry-hero-desc">核验赛果、补传凭证，随时掌握组合状态</text>
               </view>
-              <text class="dortmund-entry-hero-desc">核验赛果、补传凭证，随时掌握组合状态</text>
+              <view class="dortmund-entry-hero-mark">
+                <uni-icons type="wallet" color="#ffffff" size="34" />
+              </view>
             </view>
-            <view class="dortmund-entry-hero-mark">
-              <uni-icons type="wallet" color="#ffffff" size="34" />
-            </view>
-            <view class="dortmund-entry-hero-total">
-              <text class="dortmund-entry-hero-total-value">{{ total }}</text>
-              <text class="dortmund-entry-hero-total-label">条记录</text>
+            <view class="dortmund-entry-hero-bar">
+              <view class="dortmund-entry-triggers">
+                <view class="dortmund-entry-trigger" :class="{ 'is-active': actionsOpen }" @click.stop="toggleActionsPanel">
+                  <view class="dortmund-entry-trigger-icon">
+                    <uni-icons type="more-filled" size="16" color="#157744" />
+                  </view>
+                  <text class="dortmund-entry-trigger-label">更多操作</text>
+                  <view class="dortmund-entry-trigger-arrow">
+                    <uni-icons type="arrowdown" size="11" color="#157744" />
+                  </view>
+                </view>
+                <view class="dortmund-entry-trigger"
+                  :class="{ 'is-active': filterOpen, 'has-active-filter': hasActiveFilters }"
+                  @click.stop="toggleFilterPanel">
+                  <view class="dortmund-entry-trigger-icon">
+                    <uni-icons type="tune-filled" size="16" color="#157744" />
+                  </view>
+                  <text class="dortmund-entry-trigger-label">数据筛选</text>
+                  <view class="dortmund-entry-trigger-arrow">
+                    <uni-icons type="arrowdown" size="11" color="#157744" />
+                  </view>
+                </view>
+              </view>
+              <view class="dortmund-entry-hero-total">
+                <text class="dortmund-entry-hero-total-value">{{ total }}</text>
+                <text class="dortmund-entry-hero-total-label">条记录</text>
+              </view>
             </view>
           </view>
 
-          <view class="dortmund-entry-actions">
-            <view class="dortmund-entry-action is-primary" @click.stop="openAnalysisPage">
-              <view class="dortmund-entry-action-icon">
-                <uni-icons type="fire" size="20" color="#ffffff" />
+          <view class="dortmund-entry-collapse dortmund-entry-collapse-actions"
+            :class="{ 'is-open': actionsOpen }">
+            <view class="dortmund-entry-actions">
+              <view class="dortmund-entry-action is-primary" @click.stop="openAnalysisPage">
+                <view class="dortmund-entry-action-icon">
+                  <uni-icons type="fire" size="20" color="#208a55" />
+                </view>
+                <view class="dortmund-entry-action-copy">
+                  <text class="dortmund-entry-action-title">发起分析</text>
+                  <text class="dortmund-entry-action-desc">选择比赛生成候选</text>
+                </view>
+                <view class="dortmund-entry-action-arrow">
+                  <uni-icons type="right" size="13" color="#208a55" />
+                </view>
               </view>
-              <view class="dortmund-entry-action-copy">
-                <text class="dortmund-entry-action-title">发起分析</text>
-                <text class="dortmund-entry-action-desc">选择比赛生成候选</text>
-              </view>
-              <view class="dortmund-entry-action-arrow">
-                <uni-icons type="right" size="13" color="#ffffff" />
-              </view>
-            </view>
-            <view class="dortmund-entry-action is-surface" @click.stop="openBatchHistory">
-              <view class="dortmund-entry-action-icon">
-                <uni-icons type="list" size="20" color="#248c57" />
-              </view>
-              <view class="dortmund-entry-action-copy">
-                <text class="dortmund-entry-action-title">历史批次</text>
-                <text class="dortmund-entry-action-desc">查看进度与结果</text>
-              </view>
-              <view class="dortmund-entry-action-arrow">
-                <uni-icons type="right" size="13" color="#248c57" />
+              <view class="dortmund-entry-action is-surface" @click.stop="openBatchHistory">
+                <view class="dortmund-entry-action-icon">
+                  <uni-icons type="list" size="20" color="#248c57" />
+                </view>
+                <view class="dortmund-entry-action-copy">
+                  <text class="dortmund-entry-action-title">历史批次</text>
+                  <text class="dortmund-entry-action-desc">查看进度与结果</text>
+                </view>
+                <view class="dortmund-entry-action-arrow">
+                  <uni-icons type="right" size="13" color="#248c57" />
+                </view>
               </view>
             </view>
           </view>
 
-          <view class="dortmund-entry-filter-card">
-            <view class="dortmund-entry-search-row">
-              <view class="dortmund-entry-search-input">
-                <uni-easyinput v-model="filters.keyword" prefixIcon="search" placeholder="搜索组合标题" :inputBorder="false"
-                  confirmType="search" @confirm="reloadList" @clear="reloadList" />
+          <view class="dortmund-entry-collapse dortmund-entry-collapse-filter dortmund-entry-collapse-filter-return"
+            :class="{ 'is-open': filterOpen }">
+            <view class="dortmund-entry-filter-card">
+              <view class="dortmund-entry-search-row">
+                <view class="dortmund-entry-search-input">
+                  <uni-easyinput v-model="filters.keyword" prefixIcon="search" placeholder="搜索组合标题" :inputBorder="false"
+                    confirmType="search" @confirm="reloadList" @clear="reloadList" />
+                </view>
               </view>
-              <button class="dortmund-entry-filter-toggle" :class="{ 'is-active': filterOpen }"
-                @click="filterOpen = !filterOpen">
-                <uni-icons type="settings" size="16" :color="filterOpen ? '#ffffff' : '#2ecc71'" />
-                <text>{{ filterOpen ? '收起' : '筛选' }}</text>
-                <uni-icons class="dortmund-entry-filter-arrow" type="arrowdown" size="12"
-                  :color="filterOpen ? '#ffffff' : '#2ecc71'" />
-              </button>
-            </view>
 
-            <scroll-view scroll-x class="dortmund-entry-chip-scroll" :show-scrollbar="false">
-              <view class="dortmund-entry-chip-row">
-                <view v-for="option in verificationOptions" :key="option.text" class="dortmund-entry-chip"
-                  :class="['dortmund-entry-chip', filters.verificationStatus === option.value ? 'is-active' : '', option.className]"
-                  @click="selectVerification(option.value)">
-                  <text>{{ option.text }}</text>
+              <scroll-view scroll-x class="dortmund-entry-chip-scroll" :show-scrollbar="false">
+                <view class="dortmund-entry-chip-row">
+                  <view v-for="option in verificationOptions" :key="option.text" class="dortmund-entry-chip"
+                    :class="['dortmund-entry-chip', filters.verificationStatus === option.value ? 'is-active' : '', option.className]"
+                    @click="selectVerification(option.value)">
+                    <text>{{ option.text }}</text>
+                  </view>
                 </view>
-              </view>
-            </scroll-view>
+              </scroll-view>
 
-            <view v-if="filterOpen" class="dortmund-entry-advanced">
-              <view class="dortmund-entry-advanced-title">采用状态</view>
-              <view class="dortmund-entry-option-row">
-                <view v-for="option in adoptionOptions" :key="option.value" class="dortmund-entry-advanced-chip"
-                  :class="{ 'is-active': filters.adoptedFlag === option.value }" @click="selectAdoption(option.value)">
-                  <text>{{ option.text }}</text>
+              <view class="dortmund-entry-advanced">
+                <view class="dortmund-entry-advanced-title">采用状态</view>
+                <view class="dortmund-entry-option-row">
+                  <view v-for="option in adoptionOptions" :key="option.value" class="dortmund-entry-advanced-chip"
+                    :class="{ 'is-active': filters.adoptedFlag === option.value }" @click="selectAdoption(option.value)">
+                    <text>{{ option.text }}</text>
+                  </view>
                 </view>
-              </view>
-              <view class="dortmund-entry-advanced-title dortmund-entry-advanced-title-spaced">图片凭证</view>
-              <view class="dortmund-entry-option-row">
-                <view v-for="option in imageOptions" :key="option.value" class="dortmund-entry-advanced-chip"
-                  :class="{ 'is-active': filters.imageUploaded === option.value }"
-                  @click="selectImageUploaded(option.value)">
-                  <text>{{ option.text }}</text>
+                <view class="dortmund-entry-advanced-title dortmund-entry-advanced-title-spaced">图片凭证</view>
+                <view class="dortmund-entry-option-row">
+                  <view v-for="option in imageOptions" :key="option.value" class="dortmund-entry-advanced-chip"
+                    :class="{ 'is-active': filters.imageUploaded === option.value }"
+                    @click="selectImageUploaded(option.value)">
+                    <text>{{ option.text }}</text>
+                  </view>
                 </view>
-              </view>
-              <view class="dortmund-entry-advanced-footer">
-                <text class="dortmund-entry-advanced-tip">默认展示已采用且未核验的组合；核验和图片操作仅对已采用记录开放。</text>
-                <button class="dortmund-entry-reset-btn" @click="resetFilters">重置</button>
+                <view class="dortmund-entry-advanced-footer">
+                  <text class="dortmund-entry-advanced-tip">默认展示已采用且未核验的组合；核验和图片操作仅对已采用记录开放。</text>
+                  <button class="dortmund-entry-reset-btn" @click="resetFilters">重置</button>
+                </view>
               </view>
             </view>
           </view>
@@ -213,6 +238,7 @@ export default {
       currentScrollTop: 0,
       pendingRestoreTop: null,
       filterOpen: false,
+      actionsOpen: false,
       filters: {
         keyword: '',
         verificationStatus: 'U',
@@ -246,6 +272,14 @@ export default {
     };
   },
   computed: {
+    hasActiveFilters() {
+      return Boolean(
+        String(this.filters.keyword || '').trim()
+        || this.filters.verificationStatus !== 'U'
+        || this.filters.adoptedFlag !== 'Y'
+        || this.filters.imageUploaded !== 'ALL',
+      );
+    },
     // H5 宽屏卡片中导航栏和顶部安全区均为 fixed；通过组件内联样式覆盖 z-paging 默认的 windowTop，
     // 让列表从真实内容区开始，避免顶部 Hero 被模拟导航栏遮挡。其他平台保持组件默认定位。
     pagingStyle() {
@@ -387,7 +421,20 @@ export default {
       this.filters.imageUploaded = value;
       this.reloadList();
     },
+    toggleActionsPanel() {
+      const next = !this.actionsOpen;
+      if (next && this.filterOpen) uni.hideKeyboard();
+      this.actionsOpen = next;
+      if (next) this.filterOpen = false;
+    },
+    toggleFilterPanel() {
+      const next = !this.filterOpen;
+      if (!next) uni.hideKeyboard();
+      this.filterOpen = next;
+      if (next) this.actionsOpen = false;
+    },
     resetFilters() {
+      uni.hideKeyboard();
       this.filters = {
         keyword: '',
         verificationStatus: 'U',
@@ -395,6 +442,7 @@ export default {
         imageUploaded: 'ALL',
       };
       this.filterOpen = false;
+      this.actionsOpen = false;
       this.reloadList();
     },
     formatCompactTime(value) {
