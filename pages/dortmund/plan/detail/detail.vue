@@ -287,8 +287,13 @@
               </view>
               <view v-if="combination._images.length" class="plan-manual-images">
                 <view v-for="image in combination._images" :key="image.imageId" class="plan-manual-image"
+                  :class="{ 'is-removing': imageRemovingId === image.imageId }"
                   @click="previewManualImage(image.url, combination._imageUrls)">
                   <image class="plan-manual-image-thumb" :src="image.url" mode="aspectFill" />
+                  <view class="plan-manual-image-remove"
+                    @click.stop="confirmRemoveManualImage(combination, image)">
+                    <uni-icons type="closeempty" size="11" color="#ffffff" />
+                  </view>
                 </view>
               </view>
               <text v-else class="plan-manual-no-image">暂无已购凭证，上传后会随本条组合一并展示</text>
@@ -322,7 +327,7 @@
 
 <script>
 import config from '@/config';
-import { getPlanInfo } from '@/api/fx67ll/dortmund/plan';
+import { getPlanInfo, removeManualCombinationImageForApp } from '@/api/fx67ll/dortmund/plan';
 import {
   getReturnCombinationInfo,
   verifyReturnCombination,
@@ -375,6 +380,7 @@ export default {
       combinationRows: [],
       loading: false,
       verifyingId: null,
+      imageRemovingId: null,
       loadSerial: 0,
       // 与后端 DortmundModuleConfig.Return.MAX_RETURN_IMAGES 保持一致
       maxImages: 3,
@@ -610,6 +616,30 @@ export default {
     previewManualImage(current, urls) {
       if (!current) return;
       uni.previewImage({ current, urls: Array.isArray(urls) && urls.length ? urls : [current] });
+    },
+    confirmRemoveManualImage(combination, image) {
+      if (!combination?.combinationId || !image?.imageId || this.imageRemovingId) return;
+      uni.showModal({
+        title: '删除组合凭证',
+        content: '删除后该图片将从本条手动补充组合中移除，是否继续？',
+        confirmColor: '#ef4147',
+        success: (result) => {
+          if (result.confirm) this.removeManualImage(combination.combinationId, image.imageId);
+        },
+      });
+    },
+    removeManualImage(combinationId, imageId) {
+      if (!this.planId || !combinationId || !imageId || this.imageRemovingId) return;
+      this.imageRemovingId = imageId;
+      removeManualCombinationImageForApp(this.planId, combinationId, imageId).then((res) => {
+        if (res?.code !== 200) return;
+        uni.showToast({ title: '凭证已删除', icon: 'success' });
+        return this.refreshAll(false);
+      }).catch(() => {
+        // request.js 已统一提示服务端语义错误
+      }).finally(() => {
+        this.imageRemovingId = null;
+      });
     },
     oddsResultText(value) {
       const labels = oddsResultLabels(value);

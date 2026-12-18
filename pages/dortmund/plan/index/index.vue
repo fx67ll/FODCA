@@ -8,59 +8,79 @@
       </template>
 
       <template v-slot:top>
-        <view class="plan-top">
-          <view class="plan-hero">
-            <view class="plan-hero-glow plan-hero-glow-one" />
-            <view class="plan-hero-glow plan-hero-glow-two" />
-            <view class="plan-hero-content">
-              <text class="plan-hero-kicker">FODCS FREEDOM</text>
-              <view class="plan-hero-title">
-                <text class="plan-hero-emoji">🗒️</text>
+        <view class="dortmund-entry-top">
+          <view class="dortmund-entry-hero">
+            <view class="dortmund-entry-hero-glow dortmund-entry-hero-glow-one" />
+            <view class="dortmund-entry-hero-glow dortmund-entry-hero-glow-two" />
+            <view class="dortmund-entry-hero-content">
+              <text class="dortmund-entry-hero-kicker">FODCS FREEDOM</text>
+              <view class="dortmund-entry-hero-title">
+                <text class="dortmund-entry-hero-emoji">🗒️</text>
                 <text>方案计划</text>
               </view>
-              <text class="plan-hero-desc">查看方案口径、关联比赛与回报组合执行进度</text>
+              <text class="dortmund-entry-hero-desc">查看方案口径、关联比赛与回报组合执行进度</text>
             </view>
-            <view class="plan-hero-mark">
+            <view class="dortmund-entry-hero-mark">
               <uni-icons type="compose" color="#ffffff" size="34" />
             </view>
-            <view class="plan-hero-total">
-              <text class="plan-hero-total-value">{{ total }}</text>
-              <text class="plan-hero-total-label">个方案</text>
+            <view class="dortmund-entry-hero-total">
+              <text class="dortmund-entry-hero-total-value">{{ total }}</text>
+              <text class="dortmund-entry-hero-total-label">个方案</text>
             </view>
           </view>
 
-          <view class="plan-filter-card">
-            <view class="plan-search-row">
-              <view class="plan-search-input">
+          <view class="dortmund-entry-actions is-single">
+            <view class="dortmund-entry-action is-primary" @click.stop="openCreatePlan">
+              <view class="dortmund-entry-action-icon">
+                <uni-icons type="plusempty" size="20" color="#ffffff" />
+              </view>
+              <view class="dortmund-entry-action-copy">
+                <text class="dortmund-entry-action-title">新建方案</text>
+                <text class="dortmund-entry-action-desc">维护正文、关联组合与预计实际口径</text>
+              </view>
+              <view class="dortmund-entry-action-arrow">
+                <uni-icons type="right" size="13" color="#ffffff" />
+              </view>
+            </view>
+          </view>
+
+          <view class="dortmund-entry-filter-card">
+            <view class="dortmund-entry-search-row">
+              <view class="dortmund-entry-search-input">
                 <uni-easyinput v-model="filters.keyword" prefixIcon="search" placeholder="搜索方案正文或备注"
                   :inputBorder="false" confirmType="search" @confirm="reloadList" @clear="reloadList" />
               </view>
-              <button class="plan-filter-toggle" :class="{ 'is-active': filterOpen }" @click="filterOpen = !filterOpen">
+              <button class="dortmund-entry-filter-toggle" :class="{ 'is-active': filterOpen }"
+                @click="filterOpen = !filterOpen">
                 <uni-icons type="settings" size="16" :color="filterOpen ? '#ffffff' : '#2ecc71'" />
-                <text>筛选</text>
+                <text>{{ filterOpen ? '收起' : '筛选' }}</text>
+                <uni-icons class="dortmund-entry-filter-arrow" type="arrowdown" size="12"
+                  :color="filterOpen ? '#ffffff' : '#2ecc71'" />
               </button>
             </view>
 
-            <view v-if="filterOpen" class="plan-advanced">
-              <view class="plan-advanced-title">创建日期</view>
-              <view class="plan-date-row">
-                <picker class="plan-date-picker" mode="date" :value="filters.beginDate" @change="onBeginDateChange">
-                  <view class="plan-date-value" :class="{ 'is-empty': !filters.beginDate }">
+            <view v-if="filterOpen" class="dortmund-entry-advanced">
+              <view class="dortmund-entry-advanced-title">创建日期</view>
+              <view class="dortmund-entry-date-row">
+                <picker class="dortmund-entry-date-picker" mode="date" :value="filters.beginDate"
+                  @change="onBeginDateChange">
+                  <view class="dortmund-entry-date-value" :class="{ 'is-empty': !filters.beginDate }">
                     <uni-icons type="calendar" size="15" color="#2ecc71" />
                     <text>{{ filters.beginDate || '开始日期' }}</text>
                   </view>
                 </picker>
-                <text class="plan-date-separator">至</text>
-                <picker class="plan-date-picker" mode="date" :value="filters.endDate" @change="onEndDateChange">
-                  <view class="plan-date-value" :class="{ 'is-empty': !filters.endDate }">
+                <text class="dortmund-entry-date-separator">至</text>
+                <picker class="dortmund-entry-date-picker" mode="date" :value="filters.endDate"
+                  @change="onEndDateChange">
+                  <view class="dortmund-entry-date-value" :class="{ 'is-empty': !filters.endDate }">
                     <uni-icons type="calendar" size="15" color="#2ecc71" />
                     <text>{{ filters.endDate || '结束日期' }}</text>
                   </view>
                 </picker>
               </view>
-              <view class="plan-advanced-footer">
-                <text class="plan-advanced-tip">日期按自然日筛选，默认展示全部方案；下拉刷新可同步最新执行状态。</text>
-                <button class="plan-reset-btn" @click="resetFilters">重置</button>
+              <view class="dortmund-entry-advanced-footer">
+                <text class="dortmund-entry-advanced-tip">日期按自然日筛选，默认展示全部方案；下拉刷新可同步最新执行状态。</text>
+                <button class="dortmund-entry-reset-btn" @click="resetFilters">重置</button>
               </view>
             </view>
           </view>
@@ -68,7 +88,7 @@
       </template>
 
       <!-- 方案卡片只通过右下角“查看”进入详情，避免整卡点击造成误触 -->
-      <view v-for="item in planList" :key="item.planId" class="plan-card-wrap"
+      <view v-for="item in planList" :key="item.planId" class="dortmund-entry-card-wrap"
         :style="{ animationDelay: item._animationDelay }">
         <view class="plan-card">
           <view class="plan-card-head">
@@ -102,7 +122,7 @@
           </view>
 
           <view class="plan-card-footer">
-            <text class="plan-card-time">🕒 {{ normalizeDateTime(item.createTime) }}</text>
+            <text class="plan-card-time">🕒 {{ item._createdTimeText }}</text>
             <view class="plan-card-actions">
               <view class="plan-card-edit" @click.stop="openEditPage(item)">
                 <uni-icons type="compose" size="12" color="#4b8062" />
@@ -117,18 +137,12 @@
         </view>
       </view>
 
-      <view slot="empty" class="plan-empty">
-        <view class="plan-empty-icon">🧭</view>
-        <text class="plan-empty-title">暂无方案计划</text>
-        <text class="plan-empty-desc">可以尝试清空搜索条件，或下拉刷新重新加载。</text>
+      <view slot="empty" class="dortmund-entry-empty">
+        <view class="dortmund-entry-empty-icon">🧭</view>
+        <text class="dortmund-entry-empty-title">暂无方案计划</text>
+        <text class="dortmund-entry-empty-desc">可以尝试清空搜索条件，或下拉刷新重新加载。</text>
       </view>
     </z-paging-mini>
-
-    <!-- 新建入口与列表滚动解耦，避免长列表下需要回到顶部才能创建方案 -->
-    <view class="plan-create-fab" @click.stop="openCreatePlan">
-      <uni-icons type="plusempty" size="18" color="#ffffff" />
-      <text>新建方案</text>
-    </view>
   </view>
 </template>
 
@@ -190,7 +204,7 @@ export default {
       const query = {
         pageNum,
         pageSize,
-        planContent: this.filters.keyword.trim() || null,
+        keyword: this.filters.keyword.trim() || null,
         beginCreateTime: this.filters.beginDate ? `${this.filters.beginDate} 00:00:00` : null,
         endCreateTime: this.filters.endDate ? `${this.filters.endDate} 23:59:59` : null,
       };
@@ -238,6 +252,7 @@ export default {
         _actualReturn: this.formatNumber(item.planActualReturn),
         _actualReturnClass: Number.isFinite(actualReturn) && actualReturn > 0 ? 'is-positive'
           : Number.isFinite(actualReturn) && actualReturn < 0 ? 'is-negative' : 'is-zero',
+        _createdTimeText: this.normalizeDateTime(item.createTime),
         _animationDelay: cardAnimationDelay(index),
       };
     },

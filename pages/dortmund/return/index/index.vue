@@ -9,93 +9,99 @@
       </template>
       <!-- 顶部固定区：与列表滚动解耦，搜索和状态筛选始终可操作 -->
       <template v-slot:top>
-        <view class="return-top">
-          <view class="return-hero">
-            <view class="return-hero-glow return-hero-glow-one" />
-            <view class="return-hero-glow return-hero-glow-two" />
-            <view class="return-hero-content">
-              <text class="return-hero-kicker">FODCS FREEDOM</text>
-              <view class="return-hero-title">
-                <text class="return-hero-emoji">🎯</text>
+        <view class="dortmund-entry-top">
+          <view class="dortmund-entry-hero">
+            <view class="dortmund-entry-hero-glow dortmund-entry-hero-glow-one" />
+            <view class="dortmund-entry-hero-glow dortmund-entry-hero-glow-two" />
+            <view class="dortmund-entry-hero-content">
+              <text class="dortmund-entry-hero-kicker">FODCS FREEDOM</text>
+              <view class="dortmund-entry-hero-title">
+                <text class="dortmund-entry-hero-emoji">🎯</text>
                 <text>回报组合记录</text>
               </view>
-              <text class="return-hero-desc">核验赛果、补传凭证，随时掌握组合状态</text>
+              <text class="dortmund-entry-hero-desc">核验赛果、补传凭证，随时掌握组合状态</text>
             </view>
-            <view class="return-hero-mark">
+            <view class="dortmund-entry-hero-mark">
               <uni-icons type="wallet" color="#ffffff" size="34" />
             </view>
-            <view class="return-hero-total">
-              <text class="return-hero-total-value">{{ total }}</text>
-              <text class="return-hero-total-label">条记录</text>
+            <view class="dortmund-entry-hero-total">
+              <text class="dortmund-entry-hero-total-value">{{ total }}</text>
+              <text class="dortmund-entry-hero-total-label">条记录</text>
             </view>
           </view>
 
-          <view class="return-filter-card">
-            <view class="return-search-row">
-              <view class="return-search-input">
+          <view class="dortmund-entry-actions">
+            <view class="dortmund-entry-action is-primary" @click.stop="openAnalysisPage">
+              <view class="dortmund-entry-action-icon">
+                <uni-icons type="fire" size="20" color="#ffffff" />
+              </view>
+              <view class="dortmund-entry-action-copy">
+                <text class="dortmund-entry-action-title">发起分析</text>
+                <text class="dortmund-entry-action-desc">选择比赛生成候选</text>
+              </view>
+              <view class="dortmund-entry-action-arrow">
+                <uni-icons type="right" size="13" color="#ffffff" />
+              </view>
+            </view>
+            <view class="dortmund-entry-action is-surface" @click.stop="openBatchHistory">
+              <view class="dortmund-entry-action-icon">
+                <uni-icons type="list" size="20" color="#248c57" />
+              </view>
+              <view class="dortmund-entry-action-copy">
+                <text class="dortmund-entry-action-title">历史批次</text>
+                <text class="dortmund-entry-action-desc">查看进度与结果</text>
+              </view>
+              <view class="dortmund-entry-action-arrow">
+                <uni-icons type="right" size="13" color="#248c57" />
+              </view>
+            </view>
+          </view>
+
+          <view class="dortmund-entry-filter-card">
+            <view class="dortmund-entry-search-row">
+              <view class="dortmund-entry-search-input">
                 <uni-easyinput v-model="filters.keyword" prefixIcon="search" placeholder="搜索组合标题" :inputBorder="false"
                   confirmType="search" @confirm="reloadList" @clear="reloadList" />
               </view>
-              <button class="return-filter-toggle" :class="{ 'is-active': filterOpen }"
+              <button class="dortmund-entry-filter-toggle" :class="{ 'is-active': filterOpen }"
                 @click="filterOpen = !filterOpen">
                 <uni-icons type="settings" size="16" :color="filterOpen ? '#ffffff' : '#2ecc71'" />
-                <text>筛选</text>
+                <text>{{ filterOpen ? '收起' : '筛选' }}</text>
+                <uni-icons class="dortmund-entry-filter-arrow" type="arrowdown" size="12"
+                  :color="filterOpen ? '#ffffff' : '#2ecc71'" />
               </button>
             </view>
 
-            <scroll-view scroll-x class="return-chip-scroll" :show-scrollbar="false">
-              <view class="return-chip-row">
-                <view v-for="option in verificationOptions" :key="option.text" class="return-chip"
-                  :class="['return-chip', filters.verificationStatus === option.value ? 'is-active' : '', option.className]"
+            <scroll-view scroll-x class="dortmund-entry-chip-scroll" :show-scrollbar="false">
+              <view class="dortmund-entry-chip-row">
+                <view v-for="option in verificationOptions" :key="option.text" class="dortmund-entry-chip"
+                  :class="['dortmund-entry-chip', filters.verificationStatus === option.value ? 'is-active' : '', option.className]"
                   @click="selectVerification(option.value)">
                   <text>{{ option.text }}</text>
                 </view>
               </view>
             </scroll-view>
 
-            <view v-if="filterOpen" class="return-advanced">
-              <view class="return-advanced-title">采用状态</view>
-              <view class="return-adoption-row">
-                <view v-for="option in adoptionOptions" :key="option.value" class="return-adoption-chip"
+            <view v-if="filterOpen" class="dortmund-entry-advanced">
+              <view class="dortmund-entry-advanced-title">采用状态</view>
+              <view class="dortmund-entry-option-row">
+                <view v-for="option in adoptionOptions" :key="option.value" class="dortmund-entry-advanced-chip"
                   :class="{ 'is-active': filters.adoptedFlag === option.value }" @click="selectAdoption(option.value)">
                   <text>{{ option.text }}</text>
                 </view>
               </view>
-              <view class="return-advanced-title return-advanced-title-spaced">图片凭证</view>
-              <view class="return-adoption-row">
-                <view v-for="option in imageOptions" :key="option.value" class="return-adoption-chip"
+              <view class="dortmund-entry-advanced-title dortmund-entry-advanced-title-spaced">图片凭证</view>
+              <view class="dortmund-entry-option-row">
+                <view v-for="option in imageOptions" :key="option.value" class="dortmund-entry-advanced-chip"
                   :class="{ 'is-active': filters.imageUploaded === option.value }"
                   @click="selectImageUploaded(option.value)">
                   <text>{{ option.text }}</text>
                 </view>
               </view>
-              <view class="return-advanced-footer">
-                <text class="return-advanced-tip">默认展示已采用且未核验的组合；核验和图片操作仅对已采用记录开放。</text>
-                <button class="return-reset-btn" @click="resetFilters">重置</button>
+              <view class="dortmund-entry-advanced-footer">
+                <text class="dortmund-entry-advanced-tip">默认展示已采用且未核验的组合；核验和图片操作仅对已采用记录开放。</text>
+                <button class="dortmund-entry-reset-btn" @click="resetFilters">重置</button>
               </view>
-            </view>
-          </view>
-
-          <view class="return-quick-actions">
-            <view class="return-quick-action is-analysis" @click.stop="openAnalysisPage">
-              <view class="return-quick-action-icon">
-                <text>✨</text>
-              </view>
-              <view class="return-quick-action-copy">
-                <text class="return-quick-action-title">发起分析</text>
-                <text class="return-quick-action-desc">选择比赛生成候选</text>
-              </view>
-              <uni-icons type="right" size="12" color="#ffffff" />
-            </view>
-            <view class="return-quick-action is-history" @click.stop="openBatchHistory">
-              <view class="return-quick-action-icon">
-                <text>📚</text>
-              </view>
-              <view class="return-quick-action-copy">
-                <text class="return-quick-action-title">历史批次</text>
-                <text class="return-quick-action-desc">查看进度与结果</text>
-              </view>
-              <uni-icons type="right" size="12" color="#2e9b61" />
             </view>
           </view>
         </view>
@@ -103,7 +109,7 @@
 
       <!-- 卡片列表：仅右下角“查看”进入详情，避免整卡点击误触；左滑保留核验和图片操作 -->
       <uni-swipe-action>
-        <view v-for="item in returnList" :key="item.combinationId" class="return-card-wrap"
+        <view v-for="item in returnList" :key="item.combinationId" class="dortmund-entry-card-wrap"
           :style="{ animationDelay: item._animationDelay }">
           <uni-swipe-action-item :right-options="item._actionOptions" @click="(e) => handleActionClick(e, item)">
             <view class="return-card">
@@ -114,39 +120,37 @@
                 </view>
                 <view class="return-card-tags">
                   <text class="return-tag return-tag-adopt" :class="{ 'is-adopted': item.adoptedFlag === 'Y' }">
-                    {{ adoptionLabel(item.adoptedFlag) }}
+                    {{ item._adoptionStatusText }}
                   </text>
                   <text class="return-tag" :class="item._verificationClass">
-                    {{ verificationLabel(item.verificationStatus) }}
+                    {{ item._verificationText }}
                   </text>
                 </view>
               </view>
 
               <view class="return-card-meta">
                 <view class="return-meta-pill return-meta-image" :class="{ 'has-image': item._hasImage }">
-                  <text>📷 {{ item._imageCount }} 张</text>
+                  <text>{{ item._imageText }}</text>
                 </view>
-                <view class="return-meta-pill"><text>⚽ {{ item.matchCount || 0 }} 场</text></view>
-                <view class="return-meta-pill"><text>🧮 {{ formatNumber(item.combinedOdds, 4) }}</text></view>
-                <view v-if="item.aiConfidence !== null && item.aiConfidence !== undefined" class="return-meta-pill">
-                  <text>✨ 置信 {{ item.aiConfidence }}%</text>
+                <view class="return-meta-pill"><text>{{ item._matchCountText }}</text></view>
+                <view class="return-meta-pill"><text>{{ item._combinedOddsText }}</text></view>
+                <view v-if="item._hasConfidence" class="return-meta-pill">
+                  <text>{{ item._confidenceText }}</text>
                 </view>
               </view>
 
               <view class="return-stat-grid">
                 <view class="return-stat-item">
                   <text class="return-stat-label">预计回报</text>
-                  <text class="return-stat-value">{{ formatNumber(item.estimatedReturn) }}</text>
+                  <text class="return-stat-value">{{ item._estimatedReturnText }}</text>
                 </view>
                 <view class="return-stat-item">
                   <text class="return-stat-label">偏差金额</text>
-                  <text class="return-stat-value" :class="item._deviationClass">
-                    {{ formatSignedNumber(item.deviationAmount) }}
-                  </text>
+                  <text class="return-stat-value" :class="item._deviationClass">{{ item._deviationText }}</text>
                 </view>
                 <view class="return-stat-item">
                   <text class="return-stat-label">核验时间</text>
-                  <text class="return-stat-value return-stat-time">{{ formatCompactTime(item.verifyTime) }}</text>
+                  <text class="return-stat-value return-stat-time">{{ item._verifyTimeText }}</text>
                 </view>
               </view>
 
@@ -156,15 +160,12 @@
               </view>
 
               <view class="return-card-footer">
-                <text class="return-card-time">🕒 {{ normalizeDateTime(item.createTime) }}</text>
+                <text class="return-card-time">🕒 {{ item._createdTimeText }}</text>
                 <view class="return-card-footer-actions">
                   <view class="return-card-adopt"
                     :class="{ 'is-adopted': item.adoptedFlag === 'Y', 'is-locked': item._adoptionLocked }"
                     @click.stop="confirmToggleAdoption(item)">
-                    <uni-icons
-                      :type="item._adoptionLocked ? 'locked' : (item.adoptedFlag === 'Y' ? 'closeempty' : 'checkmarkempty')"
-                      size="12"
-                      :color="item._adoptionLocked ? '#a4ada8' : (item.adoptedFlag === 'Y' ? '#a76820' : '#2e9b61')" />
+                    <uni-icons :type="item._adoptionIconType" size="12" :color="item._adoptionIconColor" />
                     <text>{{ item._adoptionLabel }}</text>
                   </view>
                   <view class="return-card-view" @click.stop="openDetailPage(item)">
@@ -178,10 +179,10 @@
         </view>
       </uni-swipe-action>
 
-      <view slot="empty" class="return-empty">
-        <view class="return-empty-icon">🧺</view>
-        <text class="return-empty-title">暂无回报组合记录</text>
-        <text class="return-empty-desc">可以尝试清空筛选条件，或重新下拉刷新。</text>
+      <view slot="empty" class="dortmund-entry-empty">
+        <view class="dortmund-entry-empty-icon">🧺</view>
+        <text class="dortmund-entry-empty-title">暂无回报组合记录</text>
+        <text class="dortmund-entry-empty-desc">可以尝试清空筛选条件，或重新下拉刷新。</text>
       </view>
     </z-paging-mini>
 
@@ -295,16 +296,8 @@ export default {
             // 小程序模板不支持在 :class/:style 中调用方法，列表展示字段在入列前统一预计算
             const rows = (res.rows || []).map((item, index) => ({
               ...item,
-              _verificationClass: verificationClass(item.verificationStatus),
-              _deviationClass: this.deviationClass(item.deviationAmount),
-              _imageCount: Number(item.imageCount || 0),
-              _hasImage: Number(item.imageCount || 0) > 0,
+              ...this.decorateReturn(item),
               _animationDelay: cardAnimationDelay(index),
-              _actionOptions: item.adoptedFlag === 'Y' ? this.adoptedActionOptions : this.baseActionOptions,
-              _adoptionLocked: item.adoptedFlag === 'Y' && Boolean(item.planLinked),
-              _adoptionLabel: item.adoptedFlag === 'Y'
-                ? (item.planLinked ? '方案引用' : '取消采用')
-                : '采用',
             }));
             this.$refs.paging.completeByTotal(rows, this.total);
             this.listReady = true;
@@ -318,6 +311,44 @@ export default {
           this.pendingRestoreTop = null;
           this.$refs.paging.complete(false);
         });
+    },
+    decorateReturn(item) {
+      const imageCount = Number(item.imageCount || 0);
+      const hasImage = imageCount > 0;
+      const deviation = Number(item.deviationAmount || 0);
+      const safeDeviation = Number.isFinite(deviation) ? deviation : 0;
+      const deviationClass = safeDeviation > 0 ? 'is-positive'
+        : safeDeviation < 0 ? 'is-negative' : 'is-zero';
+      const deviationText = safeDeviation > 0
+        ? `↑ ${formatSignedNumber(safeDeviation)}`
+        : safeDeviation < 0 ? `↓ ${formatSignedNumber(safeDeviation)}` : '0';
+      const hasConfidence = item.aiConfidence !== null
+        && item.aiConfidence !== undefined
+        && item.aiConfidence !== '';
+      const adopted = item.adoptedFlag === 'Y';
+      const adoptionLocked = adopted && Boolean(item.planLinked);
+      return {
+        _verificationClass: verificationClass(item.verificationStatus),
+        _verificationText: verificationLabel(item.verificationStatus),
+        _adoptionStatusText: adoptionLabel(item.adoptedFlag),
+        _imageCount: imageCount,
+        _imageText: hasImage ? `📷 ${imageCount} 张` : '暂无图片',
+        _hasImage: hasImage,
+        _matchCountText: `⚽ ${Number(item.matchCount || 0)} 场`,
+        _combinedOddsText: `🧮 ${formatNumber(item.combinedOdds, 4)}`,
+        _hasConfidence: hasConfidence,
+        _confidenceText: hasConfidence ? `✨ 置信 ${item.aiConfidence}%` : '',
+        _estimatedReturnText: formatNumber(item.estimatedReturn),
+        _deviationClass: deviationClass,
+        _deviationText: deviationText,
+        _verifyTimeText: this.formatCompactTime(item.verifyTime),
+        _createdTimeText: normalizeDateTime(item.createTime),
+        _actionOptions: adopted ? this.adoptedActionOptions : this.baseActionOptions,
+        _adoptionLocked: adoptionLocked,
+        _adoptionLabel: adopted ? (item.planLinked ? '方案引用' : '取消采用') : '采用',
+        _adoptionIconType: adoptionLocked ? 'locked' : (adopted ? 'closeempty' : 'checkmarkempty'),
+        _adoptionIconColor: adoptionLocked ? '#a4ada8' : (adopted ? '#a76820' : '#2e9b61'),
+      };
     },
     handleScrollTopChange(value) {
       this.currentScrollTop = Number(value) || 0;
@@ -482,7 +513,7 @@ export default {
       if (target) {
         target.verificationStatus = status;
         target.verifyTime = formatLocalDateTime();
-        target._verificationClass = verificationClass(status);
+        Object.assign(target, this.decorateReturn(target));
       }
     },
   },

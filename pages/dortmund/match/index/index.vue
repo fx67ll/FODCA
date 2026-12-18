@@ -9,146 +9,160 @@
       </template>
       <!-- 顶部固定区：标题、比赛球队搜索和赛果筛选不随列表滚动 -->
       <template v-slot:top>
-        <view class="match-top">
-          <view class="match-hero">
-            <view class="match-hero-glow match-hero-glow-one" />
-            <view class="match-hero-glow match-hero-glow-two" />
-            <view class="match-hero-content">
-              <text class="match-hero-kicker">FODCS FREEDOM</text>
-              <view class="match-hero-title">
-                <text class="match-hero-emoji">⚽️</text>
+        <view class="dortmund-entry-top">
+          <view class="dortmund-entry-hero">
+            <view class="dortmund-entry-hero-glow dortmund-entry-hero-glow-one" />
+            <view class="dortmund-entry-hero-glow dortmund-entry-hero-glow-two" />
+            <view class="dortmund-entry-hero-content">
+              <text class="dortmund-entry-hero-kicker">FODCS FREEDOM</text>
+              <view class="dortmund-entry-hero-title">
+                <text class="dortmund-entry-hero-emoji">⚽️</text>
                 <text>比赛历史记录</text>
               </view>
-              <text class="match-hero-desc">回看比赛编排，补录比赛结果与倍率赛果</text>
+              <text class="dortmund-entry-hero-desc">回看比赛编排，补录比赛结果与倍率赛果</text>
             </view>
-            <view class="match-hero-mark">
+            <view class="dortmund-entry-hero-mark">
               <uni-icons type="flag" color="#ffffff" size="34" />
             </view>
-            <view class="match-hero-total">
-              <text class="match-hero-total-value">{{ total }}</text>
-              <text class="match-hero-total-label">场比赛</text>
+            <view class="dortmund-entry-hero-total">
+              <text class="dortmund-entry-hero-total-value">{{ total }}</text>
+              <text class="dortmund-entry-hero-total-label">场比赛</text>
             </view>
           </view>
 
-          <view class="match-quick-actions">
-            <button class="match-quick-action is-prompt" @click="copyMatchImportPrompt">
-              <text class="match-quick-action-icon">📋</text>
-              <view class="match-quick-action-copy">
-                <text class="match-quick-action-title">复制采集提示词</text>
-                <text class="match-quick-action-desc">未来 7 天 · AI 标准 JSON</text>
+          <view class="dortmund-entry-actions">
+            <view class="dortmund-entry-action is-surface" @click="copyMatchImportPrompt">
+              <view class="dortmund-entry-action-icon">
+                <uni-icons type="paperclip" size="20" color="#248c57" />
               </view>
-            </button>
-            <button class="match-quick-action is-import" @click="openMatchImportPage">
-              <text class="match-quick-action-icon">📥</text>
-              <view class="match-quick-action-copy">
-                <text class="match-quick-action-title">导入比赛 JSON</text>
-                <text class="match-quick-action-desc">粘贴 · 校验 · 选择写入</text>
+              <view class="dortmund-entry-action-copy">
+                <text class="dortmund-entry-action-title">复制采集提示词</text>
+                <text class="dortmund-entry-action-desc">未来 7 天 · AI 标准 JSON</text>
               </view>
-            </button>
+              <view class="dortmund-entry-action-arrow">
+                <uni-icons type="right" size="13" color="#248c57" />
+              </view>
+            </view>
+            <view class="dortmund-entry-action is-accent" @click="openMatchImportPage">
+              <view class="dortmund-entry-action-icon">
+                <uni-icons type="download" size="20" color="#3f73bf" />
+              </view>
+              <view class="dortmund-entry-action-copy">
+                <text class="dortmund-entry-action-title">导入比赛 JSON</text>
+                <text class="dortmund-entry-action-desc">粘贴 · 校验 · 选择写入</text>
+              </view>
+              <view class="dortmund-entry-action-arrow">
+                <uni-icons type="right" size="13" color="#3f73bf" />
+              </view>
+            </view>
           </view>
 
-          <view class="match-filter-card">
-            <view class="match-search-row">
-              <view class="match-search-input">
+          <view class="dortmund-entry-filter-card">
+            <view class="dortmund-entry-search-row">
+              <view class="dortmund-entry-search-input">
                 <uni-easyinput v-model="filters.keyword" prefixIcon="search" placeholder="搜索主队或客队" :inputBorder="false"
                   confirmType="search" @confirm="reloadList" @clear="reloadList" />
               </view>
-              <button class="match-filter-toggle" :class="{ 'is-active': filterOpen }"
+              <button class="dortmund-entry-filter-toggle" :class="{ 'is-active': filterOpen }"
                 @click="filterOpen = !filterOpen">
                 <uni-icons type="settings" size="16" :color="filterOpen ? '#ffffff' : '#2ecc71'" />
-                <text>筛选</text>
+                <text>{{ filterOpen ? '收起' : '筛选' }}</text>
+                <uni-icons class="dortmund-entry-filter-arrow" type="arrowdown" size="12"
+                  :color="filterOpen ? '#ffffff' : '#2ecc71'" />
               </button>
             </view>
 
-            <scroll-view scroll-x class="match-chip-scroll" :show-scrollbar="false">
-              <view class="match-chip-row">
-                <view v-for="option in resultScopeOptions" :key="option.value" class="match-chip"
-                  :class="['match-chip', filters.resultScope === option.value ? 'is-active' : '', option.className]"
+            <scroll-view scroll-x class="dortmund-entry-chip-scroll" :show-scrollbar="false">
+              <view class="dortmund-entry-chip-row">
+                <view v-for="option in resultScopeOptions" :key="option.value" class="dortmund-entry-chip"
+                  :class="['dortmund-entry-chip', filters.resultScope === option.value ? 'is-active' : '', option.className]"
                   @click="selectResultScope(option.value)">
                   <text>{{ option.text }}</text>
                 </view>
               </view>
             </scroll-view>
 
-            <view v-if="filterOpen" class="match-advanced">
-              <view class="match-advanced-title">比赛结果</view>
-              <scroll-view scroll-x class="match-advanced-scroll" :show-scrollbar="false">
-                <view class="match-advanced-chip-row">
-                  <view class="match-advanced-chip"
+            <view v-if="filterOpen" class="dortmund-entry-advanced">
+              <view class="dortmund-entry-advanced-title">比赛结果</view>
+              <scroll-view scroll-x class="dortmund-entry-advanced-scroll" :show-scrollbar="false">
+                <view class="dortmund-entry-advanced-chip-row">
+                  <view class="dortmund-entry-advanced-chip"
                     :class="{ 'is-active': !filters.matchResultFilter && (!filters.resultScope || filters.resultScope === 'ALL') }"
                     @click="clearMatchResultFilter">
                     <text>全部赛果</text>
                   </view>
-                  <view v-for="option in matchResultFilterOptions" :key="option.value" class="match-advanced-chip"
+                  <view v-for="option in matchResultFilterOptions" :key="option.value" class="dortmund-entry-advanced-chip"
                     :class="{ 'is-active': filters.matchResultFilter === option.value }"
                     @click="selectMatchResultFilter(option.value)">
                     <text>{{ option.text }}</text>
                   </view>
                 </view>
               </scroll-view>
-              <view class="match-advanced-title">倍率赛果</view>
-              <scroll-view scroll-x class="match-advanced-scroll" :show-scrollbar="false">
-                <view class="match-advanced-chip-row">
-                  <view class="match-advanced-chip"
+              <view class="dortmund-entry-advanced-title">倍率赛果</view>
+              <scroll-view scroll-x class="dortmund-entry-advanced-scroll" :show-scrollbar="false">
+                <view class="dortmund-entry-advanced-chip-row">
+                  <view class="dortmund-entry-advanced-chip"
                     :class="{ 'is-active': !filters.oddsResultFilters.length && (!filters.resultScope || filters.resultScope === 'ALL') }"
                     @click="clearOddsFilters">
                     <text>全部倍率</text>
                   </view>
-                  <view v-for="option in oddsFilterOptions" :key="option.value" class="match-advanced-chip"
+                  <view v-for="option in oddsFilterOptions" :key="option.value" class="dortmund-entry-advanced-chip"
                     :class="{ 'is-active': oddsFilterMap[option.value] }" @click="toggleOddsFilter(option.value)">
                     <text>{{ option.text }}</text>
                   </view>
                 </view>
               </scroll-view>
-              <view class="match-advanced-title">比赛时间</view>
-              <view class="match-datetime-row">
-                <view class="match-datetime-field">
-                  <picker class="match-date-picker" mode="date" :value="filters.beginMatchTime"
+              <view class="dortmund-entry-advanced-title">比赛时间</view>
+              <view class="dortmund-entry-datetime-row">
+                <view class="dortmund-entry-datetime-field">
+                  <picker class="dortmund-entry-date-picker" mode="date" :value="filters.beginMatchTime"
                     @change="onBeginDateChange">
-                    <view class="match-date-value" :class="{ 'is-empty': !filters.beginMatchTime }">
+                    <view class="dortmund-entry-date-value" :class="{ 'is-empty': !filters.beginMatchTime }">
                       <uni-icons type="calendar" size="15" color="#2ecc71" />
                       <text>{{ filters.beginMatchTime || '开始日期' }}</text>
                     </view>
                   </picker>
-                  <picker class="match-date-picker" mode="multiSelector" :range="clockColumns"
+                  <picker class="dortmund-entry-date-picker" mode="multiSelector" :range="clockColumns"
                     :value="beginClockIndexes" :disabled="!filters.beginMatchTime" @change="onBeginClockChange">
-                    <view class="match-date-value is-clock" :class="{ 'is-empty': !filters.beginMatchTime }">
+                    <view class="dortmund-entry-date-value is-clock" :class="{ 'is-empty': !filters.beginMatchTime }">
                       <uni-icons type="clock" size="15" color="#2ecc71" />
                       <text>{{ filters.beginClock }}</text>
                     </view>
                   </picker>
                 </view>
-                <text class="match-date-separator">至</text>
-                <view class="match-datetime-field">
-                  <picker class="match-date-picker" mode="date" :value="filters.endMatchTime" @change="onEndDateChange">
-                    <view class="match-date-value" :class="{ 'is-empty': !filters.endMatchTime }">
+                <text class="dortmund-entry-date-separator">至</text>
+                <view class="dortmund-entry-datetime-field">
+                  <picker class="dortmund-entry-date-picker" mode="date" :value="filters.endMatchTime"
+                    @change="onEndDateChange">
+                    <view class="dortmund-entry-date-value" :class="{ 'is-empty': !filters.endMatchTime }">
                       <uni-icons type="calendar" size="15" color="#2ecc71" />
                       <text>{{ filters.endMatchTime || '结束日期' }}</text>
                     </view>
                   </picker>
-                  <picker class="match-date-picker" mode="multiSelector" :range="clockColumns" :value="endClockIndexes"
+                  <picker class="dortmund-entry-date-picker" mode="multiSelector" :range="clockColumns"
+                    :value="endClockIndexes"
                     :disabled="!filters.endMatchTime" @change="onEndClockChange">
-                    <view class="match-date-value is-clock" :class="{ 'is-empty': !filters.endMatchTime }">
+                    <view class="dortmund-entry-date-value is-clock" :class="{ 'is-empty': !filters.endMatchTime }">
                       <uni-icons type="clock" size="15" color="#2ecc71" />
                       <text>{{ filters.endClock }}</text>
                     </view>
                   </picker>
                 </view>
               </view>
-              <view class="match-advanced-title">比赛时间排序</view>
-              <view class="match-sort-row">
-                <view class="match-advanced-chip" :class="{ 'is-active': filters.matchTimeSort === 'desc' }"
+              <view class="dortmund-entry-advanced-title">比赛时间排序</view>
+              <view class="dortmund-entry-option-row">
+                <view class="dortmund-entry-advanced-chip" :class="{ 'is-active': filters.matchTimeSort === 'desc' }"
                   @click="selectMatchTimeSort('desc')">
                   <text>最新优先</text>
                 </view>
-                <view class="match-advanced-chip" :class="{ 'is-active': filters.matchTimeSort === 'asc' }"
+                <view class="dortmund-entry-advanced-chip" :class="{ 'is-active': filters.matchTimeSort === 'asc' }"
                   @click="selectMatchTimeSort('asc')">
                   <text>最早优先</text>
                 </view>
               </view>
-              <view class="match-advanced-footer">
-                <text class="match-advanced-tip">快捷范围与高级赛果条件互斥；时间精确到秒，排序对当前已加载页生效。</text>
-                <button class="match-reset-btn" @click="resetFilters">重置</button>
+              <view class="dortmund-entry-advanced-footer">
+                <text class="dortmund-entry-advanced-tip">快捷范围与高级赛果条件互斥；时间精确到秒，排序对全部筛选结果生效。</text>
+                <button class="dortmund-entry-reset-btn" @click="resetFilters">重置</button>
               </view>
             </view>
           </view>
@@ -157,18 +171,18 @@
 
       <!-- 比赛卡片：仅右下角“查看”进入详情，左滑打开轻量赛果录入弹窗，避免整卡误触 -->
       <uni-swipe-action>
-        <view v-for="item in matchList" :key="item.matchId" class="match-card-wrap"
+        <view v-for="item in matchList" :key="item.matchId" class="dortmund-entry-card-wrap"
           :style="{ animationDelay: item._animationDelay }">
           <uni-swipe-action-item :right-options="actionOptions" @click="(e) => handleActionClick(e, item)">
             <view class="match-card">
               <view class="match-card-head">
                 <view class="match-card-code-wrap">
-                  <text class="match-card-code">{{ item.matchCode || '比赛记录' }}</text>
-                  <text class="match-card-season">{{ item.seasonName || '未关联赛季' }}</text>
+                  <text class="match-card-code">{{ item._matchCodeText }}</text>
+                  <text class="match-card-season">{{ item._seasonNameText }}</text>
                 </view>
                 <view class="match-card-tags">
                   <text class="match-tag" :class="item._statusClass">
-                    {{ matchStatusLabel(item.matchStatus) }}
+                    {{ item._statusText }}
                   </text>
                   <text class="match-tag" :class="item._resultClass">
                     {{ item._resultText }}
@@ -179,20 +193,20 @@
               <view class="match-versus">
                 <view class="match-team match-team-home">
                   <view class="match-team-badge">主</view>
-                  <text class="match-team-name">{{ item.homeTeamName || '未知主队' }}</text>
+                  <text class="match-team-name">{{ item._homeTeamName }}</text>
                 </view>
                 <view class="match-versus-center">
                   <text class="match-versus-text">VS</text>
                 </view>
                 <view class="match-team match-team-away">
                   <view class="match-team-badge is-away">客</view>
-                  <text class="match-team-name">{{ item.awayTeamName || '未知客队' }}</text>
+                  <text class="match-team-name">{{ item._awayTeamName }}</text>
                 </view>
               </view>
 
               <view class="match-meta-row">
                 <view class="match-meta-pill">
-                  <text>🏟️ {{ item.matchVenue || '主场待定' }}</text>
+                  <text>🏟️ {{ item._venueText }}</text>
                 </view>
                 <view class="match-meta-pill">
                   <text>🎯 倍率赛果 {{ item._oddsResultText }}</text>
@@ -202,21 +216,21 @@
               <view class="match-stat-grid">
                 <view class="match-stat-item">
                   <text class="match-stat-label">分析次数</text>
-                  <text class="match-stat-value">{{ item.analysisCount || 0 }}</text>
+                  <text class="match-stat-value">{{ item._analysisCount }}</text>
                 </view>
                 <view class="match-stat-item">
                   <text class="match-stat-label">已采用组合</text>
-                  <text class="match-stat-value is-green">{{ item.adoptedCombinationCount || 0 }}</text>
+                  <text class="match-stat-value is-green">{{ item._adoptedCombinationCount }}</text>
                 </view>
               </view>
 
               <view class="match-time-row">
                 <text class="match-time-row-label">开赛时间</text>
-                <text class="match-time-row-value">{{ normalizeDateTime(item.matchTime) }}</text>
+                <text class="match-time-row-value">{{ item._matchTimeText }}</text>
               </view>
 
               <view class="match-card-footer">
-                <text class="match-card-tip">🕒 更新 {{ normalizeDateTime(item.updateTime || item.createTime) }}</text>
+                <text class="match-card-tip">🕒 更新 {{ item._updatedTimeText }}</text>
                 <view class="match-card-view" @click.stop="openDetailPage(item)">
                   <text>查看</text>
                   <uni-icons type="right" size="12" color="#2ecc71" />
@@ -227,10 +241,10 @@
         </view>
       </uni-swipe-action>
 
-      <view slot="empty" class="match-empty">
-        <view class="match-empty-icon">🧺</view>
-        <text class="match-empty-title">暂无比赛记录</text>
-        <text class="match-empty-desc">可以尝试清空筛选条件，或下拉刷新重新加载。</text>
+      <view slot="empty" class="dortmund-entry-empty">
+        <view class="dortmund-entry-empty-icon">🧺</view>
+        <text class="dortmund-entry-empty-title">暂无比赛记录</text>
+        <text class="dortmund-entry-empty-desc">可以尝试清空筛选条件，或下拉刷新重新加载。</text>
       </view>
     </z-paging-mini>
 
@@ -345,6 +359,7 @@ export default {
         teamName: this.filters.keyword.trim() || null,
         beginMatchTime: this.buildFilterDateTime(this.filters.beginMatchTime, this.filters.beginClock),
         endMatchTime: this.buildFilterDateTime(this.filters.endMatchTime, this.filters.endClock),
+        matchTimeSort: this.filters.matchTimeSort || 'desc',
       };
       // 四个快捷范围互斥；仅“全部”允许继续叠加两个维度的具体高级条件。
       if (this.filters.resultScope === 'PENDING') {
@@ -366,18 +381,7 @@ export default {
           if (res?.code === 200) {
             this.total = Number(res.total || 0);
             // 小程序模板不支持在 :class/:style 中调用方法，卡片展示字段在入列前统一预计算
-            const rows = this.sortMatchRows(res.rows || []).map((item, index) => {
-              const fullyRegistered = isMatchResultRegistered(item.matchResult)
-                && isOddsResultRegistered(item.oddsResult);
-              return {
-                ...item,
-                _statusClass: this.matchStatusClass(item.matchStatus),
-                _resultClass: fullyRegistered ? this.matchResultTagClass(item.matchResult) : 'is-pending',
-                _resultText: fullyRegistered ? matchResultLabel(item.matchResult) : '未登记',
-                _oddsResultText: this.oddsResultText(item.oddsResult),
-                _animationDelay: cardAnimationDelay(index),
-              };
-            });
+            const rows = (res.rows || []).map((item, index) => this.decorateMatch(item, index));
             this.$refs.paging.completeByTotal(rows, this.total);
             this.listReady = true;
             this.restoreScrollAfterQuery();
@@ -392,18 +396,31 @@ export default {
           this.$refs.paging.complete(false);
         });
     },
+    decorateMatch(item, index) {
+      const fullyRegistered = isMatchResultRegistered(item.matchResult)
+        && isOddsResultRegistered(item.oddsResult);
+      return {
+        ...item,
+        _statusClass: this.matchStatusClass(item.matchStatus),
+        _statusText: this.matchStatusLabel(item.matchStatus),
+        _resultClass: fullyRegistered ? this.matchResultTagClass(item.matchResult) : 'is-pending',
+        _resultText: fullyRegistered ? matchResultLabel(item.matchResult) : '未登记',
+        _oddsResultText: this.oddsResultText(item.oddsResult),
+        _matchCodeText: item.matchCode || '比赛记录',
+        _seasonNameText: item.seasonName || '未关联赛季',
+        _homeTeamName: item.homeTeamName || '未知主队',
+        _awayTeamName: item.awayTeamName || '未知客队',
+        _venueText: item.matchVenue || '主场待定',
+        _matchTimeText: normalizeDateTime(item.matchTime),
+        _updatedTimeText: normalizeDateTime(item.updateTime || item.createTime),
+        _analysisCount: Number(item.analysisCount || 0),
+        _adoptedCombinationCount: Number(item.adoptedCombinationCount || 0),
+        _animationDelay: cardAnimationDelay(index),
+      };
+    },
     buildFilterDateTime(date, clock) {
       if (!date) return null;
       return `${date} ${clock || '00:00:00'}`;
-    },
-    // 当前页按比赛时间本地排序；后端分页口径不变，避免改变筛选总数和上拉加载结果。
-    sortMatchRows(rows) {
-      const direction = this.filters.matchTimeSort === 'asc' ? 1 : -1;
-      return [...rows].sort((left, right) => {
-        const leftTime = new Date(String(left.matchTime || '').replace(/-/g, '/')).getTime();
-        const rightTime = new Date(String(right.matchTime || '').replace(/-/g, '/')).getTime();
-        return ((Number.isFinite(leftTime) ? leftTime : 0) - (Number.isFinite(rightTime) ? rightTime : 0)) * direction;
-      });
     },
     handleScrollTopChange(value) {
       this.currentScrollTop = Number(value) || 0;
@@ -500,12 +517,12 @@ export default {
       }
       return true;
     },
-    // 时间排序先作用于当前已加载数据，后续上拉页仍会按同一方向排序
+    // 时间排序由服务端按完整筛选结果执行，切换方向后重新加载分页数据
     selectMatchTimeSort(direction) {
       const next = direction === 'asc' ? 'asc' : 'desc';
       if (this.filters.matchTimeSort === next) return;
       this.filters.matchTimeSort = next;
-      this.matchList = this.sortMatchRows(this.matchList);
+      this.reloadList();
     },
     resetFilters() {
       this.filters = {
@@ -553,10 +570,17 @@ export default {
     // 共用弹窗保存后先就地更新当前卡片，再保持滚动位置刷新统计与核验状态
     handleResultSaved(payload) {
       const target = this.matchList.find((item) => String(item.matchId) === String(payload?.matchId));
-      if (target) {
-        target.matchResult = payload.matchResult;
-        target.oddsResult = payload.oddsResult;
-      }
+      if (!target) return;
+      const changed = String(target.matchResult || '') !== String(payload?.matchResult || '')
+        || String(target.oddsResult || '') !== String(payload?.oddsResult || '');
+      if (!changed) return;
+      target.matchResult = payload.matchResult;
+      target.oddsResult = payload.oddsResult;
+      const fullyRegistered = isMatchResultRegistered(target.matchResult)
+        && isOddsResultRegistered(target.oddsResult);
+      target._resultClass = fullyRegistered ? this.matchResultTagClass(target.matchResult) : 'is-pending';
+      target._resultText = fullyRegistered ? matchResultLabel(target.matchResult) : '未登记';
+      target._oddsResultText = this.oddsResultText(target.oddsResult);
       setTimeout(() => this.refreshKeepingPosition(), 260);
     },
     // 列表页直接复制与导入页完全一致的采集提示词，减少进入二级页后的重复动作。
