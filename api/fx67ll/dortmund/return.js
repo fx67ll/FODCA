@@ -34,6 +34,25 @@ export function startReturnAnalysis(data) {
   });
 }
 
+// 查询当前生效的预定义业务目标；固定候选数量时后端同步改写候选数量约束
+export function getReturnAnalysisBusinessObjectives(candidateCount) {
+  const count = Number(candidateCount);
+  const params = Number.isInteger(count) && count > 0 ? { candidateCount: count } : {};
+  return request({
+    url: '/dortmund/return/getReturnAnalysisBusinessObjectivesForApp',
+    method: 'get',
+    params,
+  });
+}
+
+// 查询多模型交叉复核能力；模型池不足两种时移动端保持关闭
+export function getReturnAnalysisCrossVerificationCapability() {
+  return request({
+    url: '/dortmund/return/getReturnAnalysisCrossVerificationCapabilityForApp',
+    method: 'get',
+  });
+}
+
 // 查询当前账号的自动回报组合分析批次，分页参数由 APP 专用接口解析
 export function getReturnGenerationList(query) {
   return request({
