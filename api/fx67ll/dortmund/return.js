@@ -94,3 +94,11 @@ export function updateReturnCombinationActualMetrics(combinationId, data) {
 
 // APP 上传回报组合图片时使用的接口路径，供 uni.uploadFile 直接拼接 baseUrl
 export const RETURN_IMAGE_UPLOAD_URL = '/dortmund/return/uploadReturnImageForApp/';
+
+// APP 删除已采用回报组合图片；归属、采用状态与文件清理重试规则由服务端校验
+export function removeReturnImage(combinationId, imageId) {
+  return request({
+    url: `/dortmund/return/removeReturnImageForApp/${combinationId}/${imageId}`,
+    method: 'delete',
+  });
+}

@@ -1,4 +1,5 @@
 <template>
+  <page-meta :page-style="pageMetaStyle"></page-meta>
   <view class="fx67ll-match-import-page">
     <view class="match-import-body">
       <view class="match-import-hero">
@@ -153,7 +154,7 @@
         <view class="match-import-preview-head">
           <view>
             <text class="match-import-preview-title">逐场预览</text>
-            <text class="match-import-preview-desc">点击卡片切换选择；异常项需修正 JSON 或采用球队候选后重新校验</text>
+            <text class="match-import-preview-desc">点击卡片切换选择；异常项需修正 JSON、采用候选或手动选择球队后重新校验</text>
           </view>
           <text class="match-import-preview-count">{{ visibleCount }} / {{ previewCount }}</text>
         </view>
@@ -206,9 +207,14 @@
                 <text class="match-import-candidate-name">{{ row._homeCandidateLabel }}</text>
                 <text class="match-import-candidate-meta">{{ row._homeCandidateMeta }}</text>
               </view>
-              <button class="match-import-adopt-btn" :disabled="busy" @click.stop="adoptCandidate(row, 'home')">
-                采用
-              </button>
+              <view v-if="row._homeCandidateAction" class="match-import-candidate-actions">
+                <button class="match-import-adopt-btn" :disabled="busy" @click.stop="adoptCandidate(row, 'home')">
+                  采用
+                </button>
+                <button class="match-import-select-btn" :disabled="busy" @click.stop="openTeamSelector(row, 'home')">
+                  选择
+                </button>
+              </view>
             </view>
             <view v-if="row.awayTeamCandidate" class="match-import-candidate is-away">
               <view class="match-import-candidate-copy">
@@ -216,8 +222,34 @@
                 <text class="match-import-candidate-name">{{ row._awayCandidateLabel }}</text>
                 <text class="match-import-candidate-meta">{{ row._awayCandidateMeta }}</text>
               </view>
-              <button class="match-import-adopt-btn" :disabled="busy" @click.stop="adoptCandidate(row, 'away')">
-                采用
+              <view v-if="row._awayCandidateAction" class="match-import-candidate-actions">
+                <button class="match-import-adopt-btn" :disabled="busy" @click.stop="adoptCandidate(row, 'away')">
+                  采用
+                </button>
+                <button class="match-import-select-btn" :disabled="busy" @click.stop="openTeamSelector(row, 'away')">
+                  选择
+                </button>
+              </view>
+            </view>
+          </view>
+
+          <view v-if="row._showManualTeamFallback" class="match-import-team-fallbacks">
+            <view v-if="row._showHomeManualFallback" class="match-import-team-fallback">
+              <view class="match-import-team-fallback-copy">
+                <text class="match-import-candidate-side">主队未匹配</text>
+                <text class="match-import-team-fallback-name">{{ row._homeInputName }}</text>
+              </view>
+              <button class="match-import-select-btn" :disabled="busy" @click.stop="openTeamSelector(row, 'home')">
+                选择球队
+              </button>
+            </view>
+            <view v-if="row._showAwayManualFallback" class="match-import-team-fallback is-away">
+              <view class="match-import-team-fallback-copy">
+                <text class="match-import-candidate-side">客队未匹配</text>
+                <text class="match-import-team-fallback-name">{{ row._awayInputName }}</text>
+              </view>
+              <button class="match-import-select-btn" :disabled="busy" @click.stop="openTeamSelector(row, 'away')">
+                选择球队
               </button>
             </view>
           </view>
@@ -263,20 +295,146 @@
         <text>{{ importButtonText }}</text>
       </button>
     </view>
+
+    <view v-if="teamSelectorOpen" class="match-team-picker-mask" @click="closeTeamSelector">
+      <view class="match-team-picker-sheet" @click.stop>
+        <view class="match-team-picker-head">
+          <view class="match-team-picker-heading">
+            <text class="match-team-picker-kicker">TEAM FALLBACK</text>
+            <text class="match-team-picker-title">选择平台球队</text>
+            <text class="match-team-picker-desc">
+              为{{ teamSelectorSideLabel }}“{{ teamSelectorTargetName || '待匹配球队' }}”指定平台球队，确认后自动重新校验
+            </text>
+          </view>
+          <button class="match-team-picker-close" @click="closeTeamSelector">
+            <uni-icons type="closeempty" size="19" color="#60756a" />
+          </button>
+        </view>
+        <view class="match-team-picker-search">
+          <uni-icons type="search" size="16" color="#7f9487" />
+          <input class="match-team-picker-input" :value="teamSelectorKeyword"
+            placeholder="搜索球队全称、昵称、简称或英文名" confirm-type="search"
+            @input="handleTeamSelectorInput" @confirm="searchTeamSelectorNow" />
+          <button v-if="teamSelectorKeyword" class="match-team-picker-clear" @click="clearTeamSelectorKeyword">
+            <uni-icons type="clear" size="16" color="#9aaba1" />
+          </button>
+        </view>
+        <view class="match-team-picker-selected" :class="{ 'is-empty': !teamSelectorSelectedTeam }">
+          <text class="match-team-picker-selected-label">当前选择</text>
+          <text class="match-team-picker-selected-value">
+            {{ teamSelectorSelectedTeam ? teamSelectorSelectedLabel : '请在下方列表中选择一支平台球队' }}
+          </text>
+        </view>
+        <scroll-view scroll-y class="match-team-picker-body" :style="{ height: teamSelectorBodyHeight }"
+          lower-threshold="100" @scrolltolower="loadMoreTeamOptions">
+          <view v-if="teamSelectorLoading" class="match-team-picker-state">
+            <view class="match-team-picker-spinner" />
+            <text>正在读取平台球队…</text>
+          </view>
+          <view v-else-if="!teamSelectorViews.length" class="match-team-picker-state">
+            <text class="match-team-picker-state-icon">🔎</text>
+            <text>{{ teamSelectorKeyword ? '没有匹配的启用球队' : '暂无可选球队' }}</text>
+            <text class="match-team-picker-state-desc">请调整关键字，或先在球队资料中维护正常状态球队</text>
+          </view>
+          <view v-else class="match-team-picker-list">
+            <view v-for="(team, index) in teamSelectorViews" :key="team._key" class="match-team-picker-item"
+              :class="{ 'is-selected': team._selected }" :style="{ animationDelay: `${Math.min(index, 8) * 28}ms` }"
+              @click="selectTeamOption(team)">
+              <view class="match-team-picker-item-main">
+                <view class="match-team-picker-item-head">
+                  <text class="match-team-picker-item-name">{{ team.teamName }}</text>
+                  <text class="match-team-picker-item-code">{{ team._codeLabel }}</text>
+                </view>
+                <text class="match-team-picker-item-meta">{{ team._meta }}</text>
+              </view>
+              <view class="match-team-picker-check">
+                <uni-icons v-if="team._selected" type="checkmarkempty" size="13" color="#ffffff" />
+              </view>
+            </view>
+            <view v-if="teamSelectorLoadingMore" class="match-team-picker-more">
+              <view class="match-team-picker-spinner is-small" />
+              <text>正在加载更多球队…</text>
+            </view>
+            <view v-else-if="teamSelectorViews.length && !teamSelectorHasMore" class="match-team-picker-more is-end">
+              <text>已加载全部 {{ teamSelectorTotal || teamSelectorViews.length }} 支球队</text>
+            </view>
+            <view v-else-if="teamSelectorHasMore" class="match-team-picker-more" @click="loadMoreTeamOptions">
+              <text>上滑或点击加载更多</text>
+            </view>
+          </view>
+        </scroll-view>
+        <view class="match-team-picker-footer">
+          <button class="match-team-picker-cancel" @click="closeTeamSelector">取消</button>
+          <button class="match-team-picker-confirm" :disabled="!teamSelectorSelectedTeam || teamSelectorLoading"
+            @click="confirmTeamSelection">
+            确认选择{{ teamSelectorSelectedTeam ? '（1）' : '' }}
+          </button>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
 <script>
 import { importMatchJsonForApp, validateMatchJsonForApp } from '@/api/fx67ll/dortmund/match';
+import { getTeamList } from '@/api/fx67ll/dortmund/team';
 import {
   MATCH_IMPORT_PREVIEW_STEP,
   applyTeamCandidate,
+  applyManualTeam,
   buildCanonicalMatchRow,
   buildMatchImportPrompt,
   mergeBackendValidation,
   parseMatchImportJson,
 } from '@/pages/dortmund/common/matchImport';
 import { normalizeDateTime } from '@/pages/dortmund/common/format';
+
+const TEAM_SELECTOR_PAGE_SIZE = 30;
+const TEAM_SEARCH_DEBOUNCE_MS = 300;
+
+function textValue(value) {
+  return value === null || value === undefined ? '' : String(value).trim();
+}
+
+function teamOptionKey(team) {
+  if (!team) return '';
+  if (team.teamId !== null && team.teamId !== undefined && String(team.teamId).trim()) {
+    return `id:${String(team.teamId).trim()}`;
+  }
+  const teamCode = textValue(team.teamCode);
+  if (teamCode) return `code:${teamCode.toUpperCase()}`;
+  return `name:${textValue(team.teamName) || textValue(team.teamNameShort)}`;
+}
+
+function normalizeTeamOption(team, index = 0) {
+  const source = team || {};
+  const teamCode = textValue(source.teamCode);
+  const teamName = textValue(source.teamName)
+    || textValue(source.teamNameShort)
+    || teamCode
+    || '未命名球队';
+  const teamNameShort = textValue(source.teamNameShort);
+  const teamNameEn = textValue(source.teamNameEn);
+  const teamCountry = textValue(source.teamCountry);
+  const teamVenue = textValue(source.teamVenue);
+  return {
+    ...source,
+    teamCode,
+    teamName,
+    teamNameShort,
+    teamNameEn,
+    teamCountry,
+    teamVenue,
+    _key: `${teamOptionKey({ ...source, teamName }) || 'team'}-${index}`,
+    _codeLabel: teamCode || '平台球队',
+    _meta: [
+      teamNameShort && teamNameShort !== teamName ? teamNameShort : '',
+      teamNameEn,
+      teamCountry,
+      teamVenue,
+    ].filter(Boolean).join(' · ') || '暂无补充资料',
+  };
+}
 
 export default {
   data() {
@@ -296,9 +454,28 @@ export default {
       onlyInvalid: false,
       promptCopied: false,
       promptCopiedTimer: null,
+      teamSelectorOpen: false,
+      teamSelectorRowKey: '',
+      teamSelectorSide: 'home',
+      teamSelectorKeyword: '',
+      teamSelectorTeams: [],
+      teamSelectorPageNum: 1,
+      teamSelectorPageSize: TEAM_SELECTOR_PAGE_SIZE,
+      teamSelectorTotal: 0,
+      teamSelectorHasMore: false,
+      teamSelectorLoading: false,
+      teamSelectorLoadingMore: false,
+      teamSelectorSelectedTeam: null,
+      teamSelectorRequestId: 0,
+      teamSelectorSearchTimer: null,
+      teamSelectorBodyHeight: '',
+      teamSelectorScrollLock: null,
     };
   },
   computed: {
+    pageMetaStyle() {
+      return this.teamSelectorOpen ? 'overflow: hidden;' : '';
+    },
     busy() {
       return this.parsing || this.validating || this.importing;
     },
@@ -373,11 +550,47 @@ export default {
       if (this.importing) return '正在导入…';
       return this.selectedCount ? `导入 ${this.selectedCount} 场` : '请选择比赛';
     },
+    teamSelectorSideLabel() {
+      return this.teamSelectorSide === 'away' ? '客队' : '主队';
+    },
+    teamSelectorTargetName() {
+      const row = this.rows.find((item) => item.rowKey === this.teamSelectorRowKey);
+      if (!row) return '';
+      return this.teamSelectorSide === 'away' ? row._awayInputName : row._homeInputName;
+    },
+    teamSelectorSelectedKey() {
+      return teamOptionKey(this.teamSelectorSelectedTeam);
+    },
+    teamSelectorSelectedLabel() {
+      const team = this.teamSelectorSelectedTeam;
+      if (!team) return '';
+      return team.teamNameShort && team.teamNameShort !== team.teamName
+        ? `${team.teamName}（${team.teamNameShort}）`
+        : team.teamName;
+    },
+    teamSelectorViews() {
+      const selectedKey = this.teamSelectorSelectedKey;
+      return this.teamSelectorTeams.map((team) => ({
+        ...team,
+        _selected: Boolean(selectedKey && teamOptionKey(team) === selectedKey),
+      }));
+    },
   },
   onUnload() {
     if (this.promptCopiedTimer) {
       clearTimeout(this.promptCopiedTimer);
       this.promptCopiedTimer = null;
+    }
+    if (this.teamSelectorSearchTimer) {
+      clearTimeout(this.teamSelectorSearchTimer);
+      this.teamSelectorSearchTimer = null;
+    }
+    this.teamSelectorRequestId += 1;
+    this.unlockTeamSelectorPageScroll();
+  },
+  onResize() {
+    if (this.teamSelectorOpen) {
+      this.$nextTick(() => this.measureTeamSelectorBodyHeight());
     }
   },
   methods: {
@@ -508,6 +721,12 @@ export default {
       const multipliers = Array.isArray(source.multipliers) ? source.multipliers : [];
       const homeCandidate = source.homeTeamCandidate || null;
       const awayCandidate = source.awayTeamCandidate || null;
+      const homeInputName = source.homeTeamOriginalName || source.homeTeamName
+        || source.homeTeamCode || '未识别主队';
+      const awayInputName = source.awayTeamOriginalName || source.awayTeamName
+        || source.awayTeamCode || '未识别客队';
+      const showHomeManualFallback = source.homeTeamMatched === false && !homeCandidate;
+      const showAwayManualFallback = source.awayTeamMatched === false && !awayCandidate;
       return {
         ...source,
         errors,
@@ -525,6 +744,13 @@ export default {
         _homeCandidateMeta: this.candidateMeta(homeCandidate),
         _awayCandidateLabel: this.candidateLabel(awayCandidate),
         _awayCandidateMeta: this.candidateMeta(awayCandidate),
+        _homeCandidateAction: Boolean(homeCandidate && source.homeTeamMatched !== true),
+        _awayCandidateAction: Boolean(awayCandidate && source.awayTeamMatched !== true),
+        _showHomeManualFallback: showHomeManualFallback,
+        _showAwayManualFallback: showAwayManualFallback,
+        _showManualTeamFallback: showHomeManualFallback || showAwayManualFallback,
+        _homeInputName: homeInputName,
+        _awayInputName: awayInputName,
         _notice: source._notice || '',
         _animationIndex: index,
         _animationDelay: `${Math.min(index, 8) * 35}ms`,
@@ -567,6 +793,219 @@ export default {
     },
     loadMoreRows() {
       this.previewLimit += MATCH_IMPORT_PREVIEW_STEP;
+    },
+    openTeamSelector(row, side) {
+      if (this.busy || !row || !['home', 'away'].includes(side)) return;
+      const index = this.rows.findIndex((item) => item.rowKey === row.rowKey);
+      if (index < 0) return;
+      const current = this.rows[index];
+      const candidate = current[`${side}TeamCandidate`];
+      this.teamSelectorRowKey = current.rowKey;
+      this.teamSelectorSide = side;
+      this.teamSelectorKeyword = '';
+      this.teamSelectorTeams = [];
+      this.teamSelectorPageNum = 1;
+      this.teamSelectorTotal = 0;
+      this.teamSelectorHasMore = false;
+      this.teamSelectorLoading = false;
+      this.teamSelectorLoadingMore = false;
+      this.teamSelectorSelectedTeam = candidate && (candidate.teamId || candidate.teamCode || candidate.teamName)
+        ? normalizeTeamOption(candidate) : null;
+      this.teamSelectorOpen = true;
+      this.teamSelectorBodyHeight = '';
+      this.lockTeamSelectorPageScroll();
+      this.$nextTick(() => this.measureTeamSelectorBodyHeight());
+      this.loadTeamOptions(true);
+    },
+    closeTeamSelector() {
+      if (this.teamSelectorSearchTimer) {
+        clearTimeout(this.teamSelectorSearchTimer);
+        this.teamSelectorSearchTimer = null;
+      }
+      this.teamSelectorRequestId += 1;
+      this.teamSelectorOpen = false;
+      this.teamSelectorLoading = false;
+      this.teamSelectorLoadingMore = false;
+      this.teamSelectorTeams = [];
+      this.teamSelectorSelectedTeam = null;
+      this.teamSelectorRowKey = '';
+      this.teamSelectorKeyword = '';
+      this.teamSelectorBodyHeight = '';
+      this.unlockTeamSelectorPageScroll();
+      uni.hideKeyboard();
+    },
+    handleTeamSelectorInput(event) {
+      const value = event && event.detail ? event.detail.value : (event && event.target ? event.target.value : '');
+      this.teamSelectorKeyword = String(value == null ? '' : value);
+      if (this.teamSelectorSearchTimer) {
+        clearTimeout(this.teamSelectorSearchTimer);
+      }
+      this.teamSelectorSearchTimer = setTimeout(() => {
+        this.teamSelectorSearchTimer = null;
+        if (this.teamSelectorOpen) this.loadTeamOptions(true);
+      }, TEAM_SEARCH_DEBOUNCE_MS);
+    },
+    searchTeamSelectorNow() {
+      if (this.teamSelectorSearchTimer) {
+        clearTimeout(this.teamSelectorSearchTimer);
+        this.teamSelectorSearchTimer = null;
+      }
+      if (this.teamSelectorOpen) this.loadTeamOptions(true);
+    },
+    clearTeamSelectorKeyword() {
+      this.teamSelectorKeyword = '';
+      this.searchTeamSelectorNow();
+    },
+    loadMoreTeamOptions() {
+      this.loadTeamOptions(false);
+    },
+    loadTeamOptions(reset = true) {
+      if (!this.teamSelectorOpen) return Promise.resolve();
+      const keyword = String(this.teamSelectorKeyword || '').trim();
+      if (!reset) {
+        if (this.teamSelectorLoading || this.teamSelectorLoadingMore || !this.teamSelectorHasMore) {
+          return Promise.resolve();
+        }
+        this.teamSelectorLoadingMore = true;
+        return this.fetchTeamOptions({
+          pageNum: this.teamSelectorPageNum + 1,
+          keyword,
+          requestId: this.teamSelectorRequestId,
+          reset: false,
+        });
+      }
+      const requestId = this.teamSelectorRequestId + 1;
+      this.teamSelectorRequestId = requestId;
+      this.teamSelectorPageNum = 1;
+      this.teamSelectorTeams = [];
+      this.teamSelectorTotal = 0;
+      this.teamSelectorHasMore = false;
+      this.teamSelectorLoading = true;
+      this.teamSelectorLoadingMore = false;
+      return this.fetchTeamOptions({ pageNum: 1, keyword, requestId, reset: true });
+    },
+    fetchTeamOptions({ pageNum, keyword, requestId, reset }) {
+      const query = {
+        pageNum,
+        pageSize: this.teamSelectorPageSize,
+        teamStatus: '0',
+      };
+      if (keyword) query.teamName = keyword;
+      return getTeamList(query).then((res) => {
+        if (requestId !== this.teamSelectorRequestId || !this.teamSelectorOpen) return;
+        const rawRows = res && res.code === 200 && Array.isArray(res.rows) ? res.rows : [];
+        const rows = rawRows.map((team, index) => normalizeTeamOption(team, index));
+        const existing = reset ? [] : this.teamSelectorTeams;
+        const merged = [...existing];
+        const seen = new Set(existing.map(teamOptionKey));
+        rows.forEach((team) => {
+          const key = teamOptionKey(team);
+          if (!seen.has(key)) {
+            seen.add(key);
+            merged.push(team);
+          }
+        });
+        this.teamSelectorTeams = merged;
+        this.teamSelectorPageNum = pageNum;
+        const total = Number(res && res.total);
+        if (Number.isFinite(total) && total >= 0) {
+          this.teamSelectorTotal = total;
+          this.teamSelectorHasMore = pageNum * this.teamSelectorPageSize < total;
+        } else {
+          this.teamSelectorTotal = merged.length;
+          this.teamSelectorHasMore = rawRows.length >= this.teamSelectorPageSize;
+        }
+      }).catch(() => {
+        if (requestId !== this.teamSelectorRequestId || !this.teamSelectorOpen) return;
+        if (reset) {
+          this.teamSelectorTeams = [];
+          this.teamSelectorTotal = 0;
+          this.teamSelectorHasMore = false;
+        }
+      }).finally(() => {
+        if (requestId !== this.teamSelectorRequestId) return;
+        if (reset) this.teamSelectorLoading = false;
+        else this.teamSelectorLoadingMore = false;
+      });
+    },
+    selectTeamOption(team) {
+      if (!team) return;
+      this.teamSelectorSelectedTeam = team;
+    },
+    confirmTeamSelection() {
+      if (!this.teamSelectorSelectedTeam || this.teamSelectorLoading) return;
+      const rowIndex = this.rows.findIndex((item) => item.rowKey === this.teamSelectorRowKey);
+      const side = this.teamSelectorSide;
+      const selectedTeam = this.teamSelectorSelectedTeam;
+      if (rowIndex < 0) {
+        this.closeTeamSelector();
+        return;
+      }
+      const updated = applyManualTeam(this.rows[rowIndex], side, selectedTeam);
+      this.rows.splice(rowIndex, 1, this.decorateRow(updated, rowIndex));
+      this.backendValidated = false;
+      const sideLabel = side === 'home' ? '主队' : '客队';
+      this.closeTeamSelector();
+      uni.showToast({ title: `已选择${sideLabel}“${selectedTeam.teamName}”，正在重新校验`, icon: 'none' });
+      this.$nextTick(() => this.validateOnBackend());
+    },
+    measureTeamSelectorBodyHeight() {
+      if (!this.teamSelectorOpen) return;
+      const query = uni.createSelectorQuery().in(this);
+      query.select('.match-team-picker-sheet').boundingClientRect();
+      query.select('.match-team-picker-head').boundingClientRect();
+      query.select('.match-team-picker-search').boundingClientRect();
+      query.select('.match-team-picker-selected').boundingClientRect();
+      query.select('.match-team-picker-footer').boundingClientRect();
+      query.exec((rects) => {
+        if (!this.teamSelectorOpen) return;
+        const [sheet, head, search, selected, footer] = rects || [];
+        if (!sheet || !head) return;
+        const availableHeight = Math.floor(
+          sheet.height - head.height - (search ? search.height : 0)
+            - (selected ? selected.height : 0) - (footer ? footer.height : 0),
+        );
+        if (availableHeight > 0) {
+          this.teamSelectorBodyHeight = `${availableHeight}px`;
+        }
+      });
+    },
+    lockTeamSelectorPageScroll() {
+      // #ifdef H5
+      if (this.teamSelectorScrollLock) return;
+      const pages = getCurrentPages();
+      const current = pages && pages.length ? pages[pages.length - 1] : null;
+      const page = current && current.$vm && current.$vm.$el && current.$vm.$el.closest
+        ? current.$vm.$el.closest('uni-page') : null;
+      const wrapper = page ? page.querySelector('uni-page-wrapper') : null;
+      this.teamSelectorScrollLock = {
+        bodyOverflow: document.body.style.overflow,
+        wrapperOverflow: wrapper ? wrapper.style.overflow : '',
+        wrapperOverscroll: wrapper ? wrapper.style.overscrollBehavior : '',
+      };
+      document.body.style.overflow = 'hidden';
+      if (wrapper) {
+        wrapper.style.overflow = 'hidden';
+        wrapper.style.overscrollBehavior = 'contain';
+      }
+      // #endif
+    },
+    unlockTeamSelectorPageScroll() {
+      // #ifdef H5
+      const lock = this.teamSelectorScrollLock;
+      if (!lock) return;
+      const pages = getCurrentPages();
+      const current = pages && pages.length ? pages[pages.length - 1] : null;
+      const page = current && current.$vm && current.$vm.$el && current.$vm.$el.closest
+        ? current.$vm.$el.closest('uni-page') : null;
+      const wrapper = page ? page.querySelector('uni-page-wrapper') : null;
+      document.body.style.overflow = lock.bodyOverflow;
+      if (wrapper) {
+        wrapper.style.overflow = lock.wrapperOverflow;
+        wrapper.style.overscrollBehavior = lock.wrapperOverscroll;
+      }
+      this.teamSelectorScrollLock = null;
+      // #endif
     },
     adoptCandidate(row, side) {
       if (this.busy || !row) return;

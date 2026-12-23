@@ -474,14 +474,39 @@ export function mergeBackendValidation(rows, result) {
 
 export function applyTeamCandidate(row, side, candidate) {
   if (!row || !candidate || !['home', 'away'].includes(side)) return row;
+  const originalName = textValue(row[`${side}TeamOriginalName`])
+    || textValue(row[`${side}TeamName`])
+    || textValue(row[`${side}TeamCode`]);
   return {
     ...row,
+    [`${side}TeamOriginalName`]: originalName,
     [`${side}TeamCode`]: candidate.teamCode,
     [`${side}TeamName`]: candidate.teamName,
     [`${side}TeamCandidate`]: null,
-    [`${side}TeamMatched`]: true,
+    [`${side}TeamMatchSource`]: 'fuzzy',
+    [`${side}TeamMatched`]: null,
     valid: false,
     _selected: false,
     _notice: `正在采用${side === 'home' ? '主队' : '客队'}候选“${candidate.teamName}”，等待重新校验`,
+  };
+}
+
+export function applyManualTeam(row, side, team) {
+  if (!row || !team || !['home', 'away'].includes(side)) return row;
+  const originalName = textValue(row[`${side}TeamOriginalName`])
+    || textValue(row[`${side}TeamName`])
+    || textValue(row[`${side}TeamCode`]);
+  const teamName = textValue(team.teamName) || textValue(team.teamNameShort);
+  return {
+    ...row,
+    [`${side}TeamOriginalName`]: originalName,
+    [`${side}TeamCode`]: textValue(team.teamCode),
+    [`${side}TeamName`]: teamName,
+    [`${side}TeamCandidate`]: null,
+    [`${side}TeamMatchSource`]: 'manual',
+    [`${side}TeamMatched`]: null,
+    valid: false,
+    _selected: false,
+    _notice: `已手动指定${side === 'home' ? '主队' : '客队'}“${teamName}”，正在重新校验`,
   };
 }

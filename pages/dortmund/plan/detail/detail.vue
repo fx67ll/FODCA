@@ -58,15 +58,15 @@
               <text>倍率选择统计</text>
             </view>
             <view class="plan-stats-summary">
-              <view class="plan-stats-summary-item is-selection">
+              <view class="plan-stats-summary-item is-selection" @click="openStatsOverview('selection')">
                 <text class="plan-stats-summary-value">{{ oddsStatisticsSelectionCount }}</text>
                 <text class="plan-stats-summary-label">条选择</text>
               </view>
-              <view class="plan-stats-summary-item is-match">
+              <view class="plan-stats-summary-item is-match" @click="openStatsOverview('match')">
                 <text class="plan-stats-summary-value">{{ oddsStatisticsMatchCount }}</text>
                 <text class="plan-stats-summary-label">场覆盖</text>
               </view>
-              <view class="plan-stats-summary-item is-combination">
+              <view class="plan-stats-summary-item is-combination" @click="openStatsOverview('combination')">
                 <text class="plan-stats-summary-value">{{ oddsStatisticsCombinationCount }}</text>
                 <text class="plan-stats-summary-label">个组合</text>
               </view>
@@ -81,17 +81,23 @@
                 <text class="plan-stats-time">🕒 {{ normalizeDateTime(group.matchTime) }}</text>
                 <text class="plan-stats-item-count">{{ group.selections.length }} 项</text>
               </view>
-              <view class="plan-stats-match">
+              <view class="plan-stats-match" :class="{ 'is-clickable': group._matchClickable }"
+                @click="openStatsMatchDetail(group)">
                 <text class="plan-stats-team is-home">{{ group.homeTeamName || '主队' }}</text>
                 <text class="plan-stats-versus">VS</text>
                 <text class="plan-stats-team is-away">{{ group.awayTeamName || '客队' }}</text>
+                <text v-if="group._matchClickable" class="plan-stats-match-arrow">›</text>
               </view>
-              <text v-if="!group.homeTeamName && !group.awayTeamName" class="plan-stats-match-code">
-                {{ group.matchCode || `比赛 ${group.matchId || '-'}` }}
-              </text>
+              <view v-if="!group.homeTeamName && !group.awayTeamName" class="plan-stats-match-code-row"
+                :class="{ 'is-clickable': group._matchClickable }" @click="openStatsMatchDetail(group)">
+                <text class="plan-stats-match-code">
+                  {{ group.matchCode || `比赛 ${group.matchId || '-'}` }}
+                </text>
+                <text v-if="group._matchClickable" class="plan-stats-match-arrow">›</text>
+              </view>
               <view class="plan-stats-selections">
                 <view v-for="selection in group.selections" :key="selection.key" class="plan-stats-selection"
-                  :class="selection._selectionClass" @click="showOddsSelectionDetail(selection)">
+                  :class="selection._selectionClass" @click="openOddsSelectionDetail(selection)">
                   <text class="plan-stats-selection-label">{{ selectionLabel(selection.selectionType) }}</text>
                   <text class="plan-stats-selection-value">{{ selection.oddsValues.length
                     ? formatNumber(selection.oddsValues[0], 4) : '—' }}</text>
@@ -102,9 +108,12 @@
               </view>
               <view v-if="group.combinations.length" class="plan-stats-sources">
                 <text class="plan-stats-sources-label">来源组合</text>
-                <text v-for="combination in group.combinations" :key="combination.key" class="plan-stats-source">
-                  {{ combination.title }}
-                </text>
+                <view v-for="combination in group.combinations" :key="combination.key" class="plan-stats-source"
+                  :class="{ 'is-clickable': combination._clickable, 'is-manual': combination.isManual }"
+                  @click.stop="openStatsCombinationDetail(combination)">
+                  <text class="plan-stats-source-title">{{ combination.title }}</text>
+                  <text v-if="combination._clickable" class="plan-stats-source-arrow">›</text>
+                </view>
               </view>
             </view>
           </view>
@@ -320,6 +329,268 @@
       </button>
     </view>
 
+    <!-- 倍率统计下钻：概览、选择明细和手动补充组合只读详情共用底部弹窗 -->
+    <view v-if="statsSheetOpen" class="plan-stats-sheet-mask" @click="closeStatsSheet">
+      <view class="plan-stats-sheet" @click.stop>
+        <view class="plan-stats-sheet-head">
+          <view class="plan-stats-sheet-heading">
+            <text class="plan-stats-sheet-kicker">{{ statsSheetMeta.kicker }}</text>
+            <text class="plan-stats-sheet-title">{{ statsSheetMeta.title }}</text>
+            <text class="plan-stats-sheet-desc">{{ statsSheetMeta.description }}</text>
+          </view>
+          <button class="plan-stats-sheet-close" @click="closeStatsSheet">
+            <uni-icons type="closeempty" size="19" color="#60756a" />
+          </button>
+        </view>
+
+        <scroll-view scroll-y class="plan-stats-sheet-body" :style="{ height: statsSheetBodyHeight || '58vh' }">
+          <view v-if="statsSheetType === 'selection' && statsSelection" class="plan-sheet-panel">
+            <view class="plan-sheet-hero">
+              <text class="plan-sheet-hero-kicker">🕒 {{ statsSelection._timeText }}</text>
+              <text class="plan-sheet-hero-title">{{ statsSelection._matchup }}</text>
+              <text v-if="statsSelection.matchCode" class="plan-sheet-hero-sub">
+                比赛编码 {{ statsSelection.matchCode }}
+              </text>
+              <view class="plan-sheet-hero-tags">
+                <text class="plan-stats-selection plan-sheet-selection-chip"
+                  :class="statsSelection._selectionClass">{{ statsSelection._selectionLabel }}</text>
+                <text class="plan-sheet-tag">{{ statsSelection.oddsValues.length || 0 }} 个倍率快照</text>
+              </view>
+            </view>
+
+            <view class="plan-sheet-block">
+              <text class="plan-sheet-block-title">倍率快照</text>
+              <view v-if="statsSelection.oddsValues.length" class="plan-sheet-odds-list">
+                <text v-for="(value, index) in statsSelection.oddsValues" :key="index"
+                  class="plan-sheet-odds-chip">{{ formatNumber(value, 4) }}</text>
+              </view>
+              <text v-else class="plan-sheet-empty-inline">暂未记录倍率快照</text>
+            </view>
+
+            <view class="plan-sheet-block">
+              <view class="plan-sheet-block-head">
+                <text class="plan-sheet-block-title">来源组合</text>
+                <text class="plan-sheet-block-count">{{ statsSelection.sourceCombinations.length }} 个</text>
+              </view>
+              <view v-if="statsSelection.sourceCombinations.length" class="plan-sheet-link-list">
+                <view v-for="(combination, index) in statsSelection.sourceCombinations"
+                  :key="combination.key" class="plan-sheet-link-row"
+                  :class="{ 'is-manual': combination.isManual, 'is-clickable': combination._clickable }"
+                  :style="{ animationDelay: `${Math.min(index, 8) * 35}ms` }"
+                  @click="openStatsCombinationDetail(combination)">
+                  <view class="plan-sheet-link-icon">{{ combination.isManual ? '✍️' : '🎯' }}</view>
+                  <view class="plan-sheet-link-copy">
+                    <text class="plan-sheet-link-title">{{ combination.title }}</text>
+                    <text class="plan-sheet-link-sub">
+                      {{ combination.isManual ? '手动补充组合 · 只读详情' : '关联回报组合 · 查看详情' }}
+                    </text>
+                  </view>
+                  <text v-if="combination._clickable" class="plan-sheet-link-arrow">›</text>
+                </view>
+              </view>
+              <text v-else class="plan-sheet-empty-inline">暂无可追溯的来源组合</text>
+            </view>
+          </view>
+
+          <view v-else-if="statsSheetType === 'manual' && statsManualCombination" class="plan-sheet-panel">
+            <view class="plan-sheet-hero is-manual">
+              <text class="plan-sheet-hero-kicker">
+                只读快照 · {{ statsManualCombination.combinationCode || '方案组合' }}
+              </text>
+              <text class="plan-sheet-hero-title">
+                {{ statsManualCombination.combinationTitle || '未命名手动补充组合' }}
+              </text>
+              <view class="plan-sheet-hero-tags">
+                <text class="plan-sheet-tag is-manual">手动补充</text>
+                <text class="plan-sheet-tag">{{ statsManualCombination._matchCount }} 场</text>
+                <text class="plan-sheet-tag">{{ statsManualCombination._imageCount }}/{{ maxImages }} 张凭证</text>
+              </view>
+            </view>
+
+            <view class="plan-sheet-metric-grid is-four">
+              <view class="plan-sheet-metric">
+                <text class="plan-sheet-metric-label">组合倍率</text>
+                <text class="plan-sheet-metric-value">{{ formatNumber(statsManualCombination.combinedOdds, 4) }}</text>
+              </view>
+              <view class="plan-sheet-metric">
+                <text class="plan-sheet-metric-label">场次</text>
+                <text class="plan-sheet-metric-value">{{ statsManualCombination._matchCount }}</text>
+              </view>
+              <view class="plan-sheet-metric">
+                <text class="plan-sheet-metric-label">预计回报</text>
+                <text class="plan-sheet-metric-value">{{ formatNumber(statsManualCombination.estimatedReturn) }}</text>
+              </view>
+              <view class="plan-sheet-metric">
+                <text class="plan-sheet-metric-label">偏差金额</text>
+                <text class="plan-sheet-metric-value" :class="statsManualCombination._deviationClass">
+                  {{ formatSignedNumber(statsManualCombination.deviationAmount) }}
+                </text>
+              </view>
+            </view>
+
+            <view class="plan-sheet-block is-actual">
+              <text class="plan-sheet-block-title">实际口径</text>
+              <view class="plan-sheet-metric-grid is-three">
+                <view class="plan-sheet-metric">
+                  <text class="plan-sheet-metric-label">实际本金</text>
+                  <text class="plan-sheet-metric-value">{{ formatNumber(statsManualCombination.actualPrincipal) }}</text>
+                </view>
+                <view class="plan-sheet-metric">
+                  <text class="plan-sheet-metric-label">实际倍率</text>
+                  <text class="plan-sheet-metric-value">{{ formatNumber(statsManualCombination.actualOdds, 4) }}</text>
+                </view>
+                <view class="plan-sheet-metric">
+                  <text class="plan-sheet-metric-label">实际回报</text>
+                  <text class="plan-sheet-metric-value">{{ formatNumber(statsManualCombination.actualReturn) }}</text>
+                </view>
+              </view>
+            </view>
+
+            <view class="plan-sheet-block">
+              <view class="plan-sheet-block-head">
+                <text class="plan-sheet-block-title">关联比赛</text>
+                <text class="plan-sheet-block-count">{{ statsManualCombination._matchCount }} 场</text>
+              </view>
+              <view v-if="statsManualCombination._matches.length" class="plan-sheet-match-list">
+                <view v-for="(match, index) in statsManualCombination._matches" :key="match._rowKey"
+                  class="plan-sheet-match-card"
+                  :class="{ 'is-clickable': match._clickable }"
+                  :style="{ animationDelay: `${Math.min(index, 8) * 35}ms` }"
+                  @click="openStatsMatchDetail(match)">
+                  <view class="plan-sheet-match-head">
+                    <text class="plan-sheet-match-index">{{ index + 1 }}</text>
+                    <view class="plan-sheet-match-copy">
+                      <text class="plan-sheet-match-title">{{ match._matchup }}</text>
+                      <text class="plan-sheet-match-time">🕒 {{ match._timeText }}</text>
+                    </view>
+                    <text class="plan-stats-selection plan-sheet-selection-chip" :class="match._selectionClass">
+                      {{ match._selectionLabel }}
+                    </text>
+                  </view>
+                  <view class="plan-sheet-match-meta">
+                    <text>倍率 {{ formatNumber(match.oddsValueSnapshot, 4) }}</text>
+                    <text v-if="match.matchCode">{{ match.matchCode }}</text>
+                  </view>
+                  <view v-if="match._clickable" class="plan-sheet-match-hint">
+                    <text>查看比赛详情</text>
+                    <text class="plan-sheet-link-arrow">›</text>
+                  </view>
+                </view>
+              </view>
+              <text v-else class="plan-sheet-empty-inline">该组合没有关联比赛</text>
+            </view>
+
+            <view class="plan-sheet-block">
+              <view class="plan-sheet-block-head">
+                <text class="plan-sheet-block-title">组合凭证</text>
+                <text class="plan-sheet-block-count">{{ statsManualCombination._imageCount }}/{{ maxImages }}</text>
+              </view>
+              <view v-if="statsManualCombination._images.length" class="plan-sheet-images">
+                <view v-for="image in statsManualCombination._images" :key="image.imageId"
+                  class="plan-sheet-image" @click="previewManualImage(image.url, statsManualCombination._imageUrls)">
+                  <image class="plan-sheet-image-thumb" :src="image.url" mode="aspectFill" />
+                </view>
+              </view>
+              <text v-else class="plan-sheet-empty-inline">暂无已上传凭证</text>
+            </view>
+
+            <text class="plan-sheet-readonly-tip">
+              该视图仅展示方案内手动补充组合快照；如需编辑组合、上传或删除凭证，请关闭后在方案详情或方案编辑页操作。
+            </text>
+          </view>
+
+          <view v-else-if="statsSheetType === 'overview'" class="plan-sheet-panel">
+            <view v-if="statsOverviewMode === 'selection' && statsOverviewSelections.length"
+              class="plan-sheet-overview-list">
+              <view v-for="(item, index) in statsOverviewSelections" :key="item._rowKey"
+                class="plan-sheet-overview-card is-selection"
+                :style="{ animationDelay: `${Math.min(index, 8) * 35}ms` }"
+                @click="openOddsSelectionDetail(item)">
+                <view class="plan-sheet-overview-head">
+                  <text class="plan-sheet-overview-time">🕒 {{ item._timeText }}</text>
+                  <text class="plan-stats-selection plan-sheet-selection-chip" :class="item._selectionClass">
+                    {{ item._selectionLabel }}
+                  </text>
+                </view>
+                <text class="plan-sheet-overview-title">{{ item._matchup }}</text>
+                <view class="plan-sheet-overview-odds">
+                  <text v-for="(value, valueIndex) in item.oddsValues" :key="valueIndex"
+                    class="plan-sheet-odds-chip">{{ formatNumber(value, 4) }}</text>
+                  <text v-if="!item.oddsValues.length" class="plan-sheet-empty-inline">未登记倍率快照</text>
+                </view>
+                <view class="plan-sheet-overview-foot">
+                  <text class="plan-sheet-overview-source">来源：{{ item._sourceSummary }}</text>
+                  <text class="plan-sheet-link-arrow">›</text>
+                </view>
+              </view>
+            </view>
+
+            <view v-else-if="statsOverviewMode === 'match' && statsOverviewMatches.length"
+              class="plan-sheet-overview-list">
+              <view v-for="(item, index) in statsOverviewMatches" :key="item._rowKey"
+                class="plan-sheet-overview-card is-match"
+                :style="{ animationDelay: `${Math.min(index, 8) * 35}ms` }"
+                @click="openStatsMatchDetail(item)">
+                <view class="plan-sheet-overview-head">
+                  <text class="plan-sheet-overview-time">🕒 {{ item._timeText }}</text>
+                  <text class="plan-sheet-tag">{{ item._selectionCount }} 项选择</text>
+                </view>
+                <text class="plan-sheet-overview-title">{{ item._matchup }}</text>
+                <view class="plan-sheet-overview-foot">
+                  <text class="plan-sheet-overview-source">
+                    {{ item.matchCode || '比赛信息' }} · 来源 {{ item._combinationCount }} 个组合
+                  </text>
+                  <text v-if="item._matchClickable" class="plan-sheet-link-arrow">›</text>
+                </view>
+              </view>
+            </view>
+
+            <view v-else-if="statsOverviewMode === 'combination' && statsOverviewCombinations.length"
+              class="plan-sheet-overview-list">
+              <view v-for="(item, index) in statsOverviewCombinations" :key="item._rowKey"
+                class="plan-sheet-overview-card is-combination"
+                :class="{ 'is-manual': item.isManual }"
+                :style="{ animationDelay: `${Math.min(index, 8) * 35}ms` }"
+                @click="openStatsCombinationDetail(item)">
+                <view class="plan-sheet-overview-head">
+                  <text class="plan-sheet-overview-kicker">{{ item.combinationCode || '回报组合' }}</text>
+                  <text class="plan-sheet-tag" :class="{ 'is-manual': item.isManual }">
+                    {{ item.isManual ? '手动补充' : '关联组合' }}
+                  </text>
+                </view>
+                <text class="plan-sheet-overview-title">{{ item.title || '未命名组合' }}</text>
+                <view class="plan-sheet-overview-foot">
+                  <text class="plan-sheet-overview-source">
+                    {{ item.isManual ? '方案内手动补充组合 · 只读详情' : '已关联回报组合 · 查看详情' }}
+                  </text>
+                  <text v-if="item._clickable" class="plan-sheet-link-arrow">›</text>
+                </view>
+              </view>
+            </view>
+
+            <view v-else class="plan-sheet-empty-state">
+              <text class="plan-sheet-empty-icon">📭</text>
+              <text class="plan-sheet-empty-title">暂无可下钻记录</text>
+              <text class="plan-sheet-empty-desc">当前方案还没有对应的倍率选择或来源组合。</text>
+            </view>
+          </view>
+        </scroll-view>
+
+        <view class="plan-stats-sheet-footer">
+          <text class="plan-stats-sheet-footnote">{{ statsSheetFootnote }}</text>
+          <view class="plan-stats-sheet-actions">
+            <button v-if="statsSheetType === 'selection' && statsSelection && statsSelection._matchClickable"
+              class="plan-sheet-btn is-ghost" @click="closeStatsSheet">关闭</button>
+            <button v-if="statsSheetType === 'selection' && statsSelection && statsSelection._matchClickable"
+              class="plan-sheet-btn is-primary" @click="openStatsMatchDetail(statsSelection)">
+              查看比赛详情
+            </button>
+            <button v-else class="plan-sheet-btn is-primary" @click="closeStatsSheet">关闭</button>
+          </view>
+        </view>
+      </view>
+    </view>
+
     <!-- 关联比赛与回报组合详情共用赛果弹窗，保存后统一刷新方案执行事实 -->
     <match-result-popup ref="resultPopup" @saved="handleMatchResultSaved" />
   </view>
@@ -370,6 +641,12 @@ function resolveOddsStatMatchKey(row) {
   return `${row.homeTeamName || ''}|${row.awayTeamName || ''}|${row.matchTime || ''}`;
 }
 
+function hasIdentifier(value) {
+  if (value === null || value === undefined || value === '') return false;
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0;
+}
+
 export default {
   name: 'PlanDetailPage',
   components: { MatchResultPopup },
@@ -384,6 +661,13 @@ export default {
       loadSerial: 0,
       // 与后端 DortmundModuleConfig.Return.MAX_RETURN_IMAGES 保持一致
       maxImages: 3,
+      statsSheetOpen: false,
+      statsSheetType: '',
+      statsSheetBodyHeight: '',
+      statsOverviewMode: '',
+      statsSelection: null,
+      statsManualCombination: null,
+      sheetScrollLock: null,
     };
   },
   computed: {
@@ -415,6 +699,11 @@ export default {
      */
     oddsStatisticsGroups() {
       const rows = Array.isArray(this.detail.oddsStatistics) ? this.detail.oddsStatistics : [];
+      const manualCombinationIdSet = new Set(
+        (Array.isArray(this.detail.manualCombinations) ? this.detail.manualCombinations : [])
+          .filter((combination) => combination && hasIdentifier(combination.combinationId))
+          .map((combination) => String(Number(combination.combinationId))),
+      );
       const groupMap = new Map();
       rows.forEach((row) => {
         if (!row) return;
@@ -440,9 +729,21 @@ export default {
             key: selectionType,
             selectionType,
             _selectionClass: resolveOddsSelectionClass(selectionType),
+            _selectionLabel: ODDS_SELECTION_ORDER.includes(selectionType)
+              ? selectionTypeLabel(selectionType)
+              : (selectionType === '-' ? '未知选择' : selectionType),
+            matchId: row.matchId,
+            matchCode: row.matchCode,
+            homeTeamName: row.homeTeamName,
+            awayTeamName: row.awayTeamName,
+            matchTime: row.matchTime,
+            _matchup: `${row.homeTeamName || '未知主队'} VS ${row.awayTeamName || '未知客队'}`,
+            _timeText: normalizeDateTime(row.matchTime),
+            _matchClickable: hasIdentifier(row.matchId),
             oddsValues: [],
             oddsValueSet: new Set(),
             sourceCombinations: [],
+            sourceCombinationKeys: [],
           };
           group.selectionMap.set(selectionType, selection);
         }
@@ -454,19 +755,43 @@ export default {
             selection.oddsValues.push(oddsValue);
           }
         }
-        const combinationKey = row.combinationId ?? row.combinationCode ?? row.combinationTitle;
+        const rawCombinationKey = row.combinationId ?? row.combinationCode ?? row.combinationTitle;
+        const combinationKey = rawCombinationKey === null || rawCombinationKey === undefined
+          ? '' : String(rawCombinationKey);
         const combinationTitle = row.combinationTitle || row.combinationCode || '未命名组合';
-        if (combinationKey !== null && combinationKey !== undefined
-          && !group.combinationMap.has(combinationKey)) {
-          group.combinationMap.set(combinationKey, { key: combinationKey, title: combinationTitle });
+        const combinationId = hasIdentifier(row.combinationId) ? Number(row.combinationId) : null;
+        if (combinationKey && !group.combinationMap.has(combinationKey)) {
+          const isManual = combinationId !== null
+            && manualCombinationIdSet.has(String(combinationId));
+          group.combinationMap.set(combinationKey, {
+            key: combinationKey,
+            title: combinationTitle,
+            combinationId,
+            combinationCode: row.combinationCode || '',
+            isManual,
+            _clickable: combinationId !== null,
+            _rowKey: `combination-${combinationKey}`,
+          });
         }
-        if (!selection.sourceCombinations.includes(combinationTitle)) {
-          selection.sourceCombinations.push(combinationTitle);
+        if (combinationKey && !selection.sourceCombinationKeys.includes(combinationKey)) {
+          const combination = group.combinationMap.get(combinationKey);
+          if (combination) {
+            selection.sourceCombinationKeys.push(combinationKey);
+            selection.sourceCombinations.push(combination);
+          }
         }
       });
 
       return Array.from(groupMap.values()).map((group) => ({
-        ...group,
+        key: group.key,
+        matchId: group.matchId,
+        matchCode: group.matchCode,
+        homeTeamName: group.homeTeamName,
+        awayTeamName: group.awayTeamName,
+        matchTime: group.matchTime,
+        _matchClickable: hasIdentifier(group.matchId),
+        _matchup: `${group.homeTeamName || '未知主队'} VS ${group.awayTeamName || '未知客队'}`,
+        _timeText: normalizeDateTime(group.matchTime),
         selections: Array.from(group.selectionMap.values()).sort((left, right) => {
           const leftIndex = ODDS_SELECTION_ORDER.indexOf(left.selectionType);
           const rightIndex = ODDS_SELECTION_ORDER.indexOf(right.selectionType);
@@ -482,13 +807,146 @@ export default {
         return String(left.homeTeamName || '').localeCompare(String(right.homeTeamName || ''), 'zh-CN');
       });
     },
+    oddsStatisticsMatchRows() {
+      const matchMap = new Map();
+      this.oddsStatisticsGroups.forEach((group) => {
+        const matchKey = resolveOddsStatMatchKey(group);
+        let item = matchMap.get(matchKey);
+        if (!item) {
+          item = {
+            _rowKey: `stats-match-${matchKey}`,
+            matchId: group.matchId,
+            matchCode: group.matchCode,
+            homeTeamName: group.homeTeamName,
+            awayTeamName: group.awayTeamName,
+            matchTime: group.matchTime,
+            _matchup: group._matchup,
+            _timeText: group._timeText,
+            _matchClickable: hasIdentifier(group.matchId),
+            selectionTypeSet: new Set(),
+            combinationKeySet: new Set(),
+          };
+          matchMap.set(matchKey, item);
+        }
+        group.selections.forEach((selection) => item.selectionTypeSet.add(selection.selectionType));
+        group.combinations.forEach((combination) => item.combinationKeySet.add(String(combination.key)));
+      });
+      return Array.from(matchMap.values()).map((item) => ({
+        _rowKey: item._rowKey,
+        matchId: item.matchId,
+        matchCode: item.matchCode,
+        homeTeamName: item.homeTeamName,
+        awayTeamName: item.awayTeamName,
+        matchTime: item.matchTime,
+        _matchup: item._matchup,
+        _timeText: item._timeText,
+        _matchClickable: item._matchClickable,
+        _selectionCount: item.selectionTypeSet.size,
+        _combinationCount: item.combinationKeySet.size,
+      }));
+    },
+    oddsStatisticsCombinationRows() {
+      const combinationMap = new Map();
+      this.oddsStatisticsGroups.forEach((group) => {
+        group.combinations.forEach((combination) => {
+          const key = String(combination.key);
+          if (!combinationMap.has(key)) {
+            combinationMap.set(key, {
+              ...combination,
+              _rowKey: combination._rowKey || `combination-${key}`,
+              _clickable: combination._clickable !== false
+                && hasIdentifier(combination.combinationId),
+            });
+          }
+        });
+      });
+      return Array.from(combinationMap.values());
+    },
+    statsOverviewSelections() {
+      return this.oddsStatisticsGroups.reduce((rows, group) => {
+        group.selections.forEach((selection) => {
+          rows.push({
+            ...selection,
+            _rowKey: `${group.key}|${selection.key}`,
+            _sourceSummary: selection.sourceCombinations.length
+              ? selection.sourceCombinations.map((item) => item.title).join('、')
+              : '未关联来源组合',
+          });
+        });
+        return rows;
+      }, []);
+    },
+    statsOverviewMatches() {
+      return this.oddsStatisticsMatchRows;
+    },
+    statsOverviewCombinations() {
+      return this.oddsStatisticsCombinationRows;
+    },
+    statsSheetMeta() {
+      if (this.statsSheetType === 'selection') {
+        return {
+          kicker: 'SELECTION DETAIL',
+          title: '倍率选择详情',
+          description: '查看完整倍率快照与来源组合，并继续进入比赛或组合详情',
+        };
+      }
+      if (this.statsSheetType === 'manual') {
+        return {
+          kicker: 'MANUAL COMBINATION',
+          title: '手动补充组合详情',
+          description: '方案内手动补充组合的只读快照，不进入通用回报组合列表',
+        };
+      }
+      if (this.statsOverviewMode === 'selection') {
+        return {
+          kicker: 'ALL SELECTIONS',
+          title: '全部倍率选择',
+          description: '当前方案统计区合并后的全部选择项，点击查看倍率快照与来源',
+        };
+      }
+      if (this.statsOverviewMode === 'match') {
+        return {
+          kicker: 'COVERED MATCHES',
+          title: '覆盖比赛',
+          description: '按比赛去重展示，点击进入对应比赛详情',
+        };
+      }
+      if (this.statsOverviewMode === 'combination') {
+        return {
+          kicker: 'SOURCE COMBINATIONS',
+          title: '来源组合',
+          description: '合并普通关联与手动补充组合，点击查看对应详情',
+        };
+      }
+      return {
+        kicker: 'STATISTICS',
+        title: '倍率选择统计',
+        description: '当前方案倍率选择统计详情',
+      };
+    },
+    statsSheetFootnote() {
+      if (this.statsSheetType === 'selection') {
+        return '可继续查看比赛或来源组合详情';
+      }
+      if (this.statsSheetType === 'manual') {
+        return '只读视图 · 不可在此修改';
+      }
+      if (this.statsOverviewMode === 'selection') {
+        return `共 ${this.statsOverviewSelections.length} 条选择`;
+      }
+      if (this.statsOverviewMode === 'match') {
+        return `覆盖 ${this.statsOverviewMatches.length} 场`;
+      }
+      if (this.statsOverviewMode === 'combination') {
+        return `共 ${this.statsOverviewCombinations.length} 个组合`;
+      }
+      return '';
+    },
     oddsStatisticsSelectionCount() {
       return this.oddsStatisticsGroups.reduce((total, group) => total + group.selections.length, 0);
     },
     oddsStatisticsMatchCount() {
-      const ids = new Set(this.oddsStatisticsGroups.map((group) => group.matchId)
-        .filter((id) => id !== null && id !== undefined));
-      return ids.size || this.oddsStatisticsGroups.length;
+      return this.oddsStatisticsMatchRows.length;
     },
     oddsStatisticsCombinationCount() {
       const keys = new Set();
@@ -506,6 +964,10 @@ export default {
             _rowKey: match.itemId || `${combination.combinationId || index}-${matchIndex}`,
             _matchup: `${match.homeTeamName || '未知主队'} VS ${match.awayTeamName || '未知客队'}`,
             _selectionText: selectionTypeLabel(match.selectionType),
+            _selectionLabel: selectionTypeLabel(match.selectionType),
+            _selectionClass: resolveOddsSelectionClass(match.selectionType),
+            _timeText: normalizeDateTime(match.matchTime),
+            _clickable: hasIdentifier(match.matchId),
           };
         });
         const images = (Array.isArray(combination.images) ? combination.images : [])
@@ -580,6 +1042,21 @@ export default {
   onPullDownRefresh() {
     this.refreshAll(false).finally(() => uni.stopPullDownRefresh());
   },
+  onResize() {
+    if (this.statsSheetOpen) {
+      this.$nextTick(() => this.measureStatsSheetBodyHeight());
+    }
+  },
+  onBackPress() {
+    if (this.statsSheetOpen) {
+      this.closeStatsSheet();
+      return true;
+    }
+    return false;
+  },
+  onUnload() {
+    this.unlockPageScroll();
+  },
   methods: {
     formatNumber,
     formatSignedNumber,
@@ -592,19 +1069,152 @@ export default {
       const type = normalizeOddsSelectionType(value);
       return ODDS_SELECTION_ORDER.includes(type) ? selectionTypeLabel(type) : (value || '-');
     },
-    showOddsSelectionDetail(selection) {
+    openStatsOverview(mode) {
+      const countMap = {
+        selection: this.oddsStatisticsSelectionCount,
+        match: this.oddsStatisticsMatchCount,
+        combination: this.oddsStatisticsCombinationCount,
+      };
+      if (!Object.prototype.hasOwnProperty.call(countMap, mode)) return;
+      if (!countMap[mode]) {
+        uni.showToast({ title: '暂无可下钻记录', icon: 'none' });
+        return;
+      }
+      this.statsOverviewMode = mode;
+      this.statsSelection = null;
+      this.statsManualCombination = null;
+      this.openStatsSheet('overview');
+    },
+    openOddsSelectionDetail(selection) {
       if (!selection) return;
-      const oddsText = selection.oddsValues.length
-        ? selection.oddsValues.map((value) => this.formatNumber(value, 4)).join('、')
-        : '未登记倍率快照';
-      const sourceText = selection.sourceCombinations.length
-        ? `\n来源：${selection.sourceCombinations.join('、')}` : '';
-      uni.showModal({
-        title: `${this.selectionLabel(selection.selectionType)} · 倍率快照`,
-        content: `${oddsText}${sourceText}`,
-        showCancel: false,
-        confirmColor: '#2ecc71',
+      this.statsSelection = { ...selection };
+      this.statsManualCombination = null;
+      this.statsOverviewMode = '';
+      if (!this.statsSheetOpen) {
+        this.openStatsSheet('selection');
+        return;
+      }
+      this.statsSheetType = 'selection';
+      this.refreshStatsSheetBodyHeight();
+    },
+    openStatsCombinationDetail(combination) {
+      const combinationId = this.normalizeId(combination?.combinationId);
+      if (!combinationId) {
+        uni.showToast({ title: '该来源组合缺少详情主键', icon: 'none' });
+        return;
+      }
+      if (combination.isManual) {
+        this.openStatsManualCombinationDetail({ ...combination, combinationId });
+        return;
+      }
+      this.openCombinationDetail({ ...combination, combinationId });
+    },
+    openStatsManualCombinationDetail(combination) {
+      const combinationId = this.normalizeId(combination?.combinationId);
+      if (!combinationId) {
+        uni.showToast({ title: '手动补充组合详情暂不可用', icon: 'none' });
+        return;
+      }
+      const manual = this.manualCombinationRows.find(
+        (row) => this.normalizeId(row?.combinationId) === combinationId,
+      );
+      if (!manual) {
+        uni.showToast({ title: '手动补充组合详情暂不可用', icon: 'none' });
+        return;
+      }
+      this.statsManualCombination = { ...manual };
+      this.statsSelection = null;
+      this.statsOverviewMode = '';
+      if (!this.statsSheetOpen) {
+        this.openStatsSheet('manual');
+        return;
+      }
+      this.statsSheetType = 'manual';
+      this.refreshStatsSheetBodyHeight();
+    },
+    openStatsMatchDetail(match) {
+      const matchId = this.normalizeId(match?.matchId);
+      if (!matchId) {
+        if (match && match._matchClickable === false) return;
+        uni.showToast({ title: '比赛信息缺少主键', icon: 'none' });
+        return;
+      }
+      this.openMatchDetail(match);
+    },
+    openStatsSheet(type) {
+      this.statsSheetType = type;
+      this.statsSheetBodyHeight = '';
+      this.statsSheetOpen = true;
+      this.lockPageScroll();
+      this.$nextTick(() => this.measureStatsSheetBodyHeight());
+    },
+    closeStatsSheet() {
+      this.statsSheetOpen = false;
+      this.statsSheetType = '';
+      this.statsOverviewMode = '';
+      this.statsSelection = null;
+      this.statsManualCombination = null;
+      this.statsSheetBodyHeight = '';
+      this.unlockPageScroll();
+    },
+    refreshStatsSheetBodyHeight() {
+      this.statsSheetBodyHeight = '';
+      this.$nextTick(() => this.measureStatsSheetBodyHeight());
+    },
+    measureStatsSheetBodyHeight() {
+      if (!this.statsSheetOpen) return;
+      const query = uni.createSelectorQuery().in(this);
+      query.select('.plan-stats-sheet').boundingClientRect();
+      query.select('.plan-stats-sheet-head').boundingClientRect();
+      query.select('.plan-stats-sheet-footer').boundingClientRect();
+      query.exec((rects) => {
+        if (!this.statsSheetOpen) return;
+        const [sheet, head, footer] = rects || [];
+        if (!sheet || !head) return;
+        const availableHeight = Math.floor(
+          sheet.height - head.height - (footer ? footer.height : 0),
+        );
+        if (availableHeight > 0) {
+          this.statsSheetBodyHeight = `${availableHeight}px`;
+        }
       });
+    },
+    lockPageScroll() {
+      // #ifdef H5
+      if (this.sheetScrollLock) return;
+      const pages = getCurrentPages();
+      const current = pages && pages.length ? pages[pages.length - 1] : null;
+      const page = current && current.$vm && current.$vm.$el && current.$vm.$el.closest
+        ? current.$vm.$el.closest('uni-page') : null;
+      const wrapper = page ? page.querySelector('uni-page-wrapper') : null;
+      this.sheetScrollLock = {
+        bodyOverflow: document.body.style.overflow,
+        wrapperOverflow: wrapper ? wrapper.style.overflow : '',
+        wrapperOverscroll: wrapper ? wrapper.style.overscrollBehavior : '',
+      };
+      document.body.style.overflow = 'hidden';
+      if (wrapper) {
+        wrapper.style.overflow = 'hidden';
+        wrapper.style.overscrollBehavior = 'contain';
+      }
+      // #endif
+    },
+    unlockPageScroll() {
+      // #ifdef H5
+      const lock = this.sheetScrollLock;
+      if (!lock) return;
+      const pages = getCurrentPages();
+      const current = pages && pages.length ? pages[pages.length - 1] : null;
+      const page = current && current.$vm && current.$vm.$el && current.$vm.$el.closest
+        ? current.$vm.$el.closest('uni-page') : null;
+      const wrapper = page ? page.querySelector('uni-page-wrapper') : null;
+      document.body.style.overflow = lock.bodyOverflow;
+      if (wrapper) {
+        wrapper.style.overflow = lock.wrapperOverflow;
+        wrapper.style.overscrollBehavior = lock.wrapperOverscroll;
+      }
+      this.sheetScrollLock = null;
+      // #endif
     },
     resolveImageUrl(objectKey) {
       if (!objectKey) return '';
@@ -715,8 +1325,10 @@ export default {
       };
     },
     openMatchDetail(match) {
-      if (!match?.matchId) return;
-      uni.navigateTo({ url: `/pages/dortmund/match/detail/detail?matchId=${match.matchId}` });
+      const matchId = this.normalizeId(match?.matchId);
+      if (!matchId) return;
+      if (this.statsSheetOpen) this.closeStatsSheet();
+      uni.navigateTo({ url: `/pages/dortmund/match/detail/detail?matchId=${matchId}` });
     },
     openMatchResult(match) {
       if (!match?.matchId) return;
@@ -726,9 +1338,11 @@ export default {
       this.refreshAll(false);
     },
     openCombinationDetail(combination) {
-      if (!combination?.combinationId) return;
+      const combinationId = this.normalizeId(combination?.combinationId);
+      if (!combinationId) return;
+      if (this.statsSheetOpen) this.closeStatsSheet();
       uni.navigateTo({
-        url: `/pages/dortmund/return/detail/detail?combinationId=${combination.combinationId}`,
+        url: `/pages/dortmund/return/detail/detail?combinationId=${combinationId}`,
       });
     },
     openUploadPage(combination) {

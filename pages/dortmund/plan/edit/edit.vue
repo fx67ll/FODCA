@@ -198,7 +198,7 @@
           <text class="plan-edit-formula-title">自动汇总口径</text>
           <text>实际数据：全部关联组合与手动补充组合已登记的实际本金合计、实际回报合计，实际倍率 = 实际回报 ÷ 实际本金。</text>
           <text>预计数据：关联组合的预计本金与预计回报，加手动补充组合的实际本金与实际回报，预计倍率 = 预计回报 ÷ 预计本金。</text>
-          <text>首次打开自动汇总；手工修正后保留当前值，组合增删改或点击“重新计算”时恢复自动汇总。</text>
+          <text>新建方案默认自动汇总；修改方案打开时保留已保存口径，手工修正后保留当前值，组合增删改或点击“重新计算”时恢复自动汇总。</text>
           <text>任意一组内仍支持两项联动：本金 × 倍率 = 回报。</text>
         </view>
       </view>
@@ -412,27 +412,38 @@
           </button>
         </view>
         <view class="plan-selector-search">
-          <uni-easyinput v-model="manualMatchKeyword" prefixIcon="search" placeholder="搜索球队或比赛编码"
-            :inputBorder="false" />
+          <uni-easyinput :value="manualMatchKeyword" prefixIcon="search" placeholder="搜索球队或比赛编码"
+            confirmType="search" clearable :inputBorder="false" @input="handleManualMatchKeywordInput"
+            @confirm="triggerManualMatchKeywordSearch" @clear="clearManualMatchKeyword" />
         </view>
-        <scroll-view scroll-y class="plan-selector-list">
+        <scroll-view scroll-y class="plan-selector-list" lower-threshold="100" @scrolltolower="loadMoreManualMatches">
           <view v-if="manualMatchLoading" class="plan-selector-empty">
             <view class="plan-edit-loading-dot" />
             <text>正在读取可选比赛…</text>
           </view>
-          <view v-for="match in filteredManualMatchOptions" :key="match.matchId" class="plan-selector-item"
-            :class="{ 'is-selected': isManualMatchSelected(match.matchId) }" @click="toggleManualMatchSelection(match)">
-            <view class="plan-selector-check">
-              <uni-icons v-if="isManualMatchSelected(match.matchId)" type="checkmarkempty" size="14" color="#ffffff" />
+          <view v-else class="plan-selector-results">
+            <view v-for="match in filteredManualMatchOptions" :key="match.matchId" class="plan-selector-item"
+              :class="{ 'is-selected': match._selected }" :style="match._animationStyle"
+              @click="toggleManualMatchSelection(match)">
+              <view class="plan-selector-check">
+                <uni-icons v-if="match._selected" type="checkmarkempty" size="14" color="#ffffff" />
+              </view>
+              <view class="plan-selector-copy">
+                <text class="plan-selector-name">{{ match._displayName }}</text>
+                <text class="plan-selector-meta">🕒 {{ match._displayTime }}</text>
+                <text v-if="match.matchCode" class="plan-selector-code">{{ match.matchCode }}</text>
+              </view>
             </view>
-            <view class="plan-selector-copy">
-              <text class="plan-selector-name">{{ manualMatchName(match) }}</text>
-              <text class="plan-selector-meta">🕒 {{ normalizeDateTime(match.matchTime) }}</text>
-              <text v-if="match.matchCode" class="plan-selector-code">{{ match.matchCode }}</text>
+            <view v-if="!filteredManualMatchOptions.length" class="plan-selector-empty">
+              <text>没有符合条件的正常比赛</text>
             </view>
-          </view>
-          <view v-if="!manualMatchLoading && !filteredManualMatchOptions.length" class="plan-selector-empty">
-            <text>没有符合条件的正常比赛</text>
+            <view v-if="filteredManualMatchOptions.length" class="plan-selector-more"
+              :class="{ 'is-action': manualMatchHasMore && !manualMatchLoadingMore }" @click="loadMoreManualMatches">
+              <view v-if="manualMatchLoadingMore" class="plan-selector-more-spinner" />
+              <text v-if="manualMatchLoadingMore">正在加载更多比赛…</text>
+              <text v-else-if="manualMatchHasMore">上滑或点击加载更多</text>
+              <text v-else>已加载全部可选比赛</text>
+            </view>
           </view>
         </scroll-view>
         <view class="plan-selector-footer">
@@ -449,34 +460,88 @@
         <view class="plan-selector-head">
           <view>
             <text class="plan-selector-title">选择回报组合</text>
-            <text class="plan-selector-desc">已选 {{ selectorSelection.length }} 条，方案汇总将在确认后刷新</text>
+            <text class="plan-selector-desc">已选 {{ selectorSelection.length }} 条 · 当前筛选共 {{ selectorTotal }} 条</text>
           </view>
           <button class="plan-selector-close" @click="closeCombinationSelector">
             <uni-icons type="closeempty" size="18" color="#6f8178" />
           </button>
         </view>
         <view class="plan-selector-search">
-          <uni-easyinput v-model="selectorKeyword" prefixIcon="search" placeholder="搜索组合编码或标题" :inputBorder="false" />
+          <uni-easyinput :value="selectorKeyword" prefixIcon="search" placeholder="搜索组合编码或标题"
+            confirmType="search" clearable :inputBorder="false" @input="handleSelectorKeywordInput"
+            @confirm="triggerSelectorKeywordSearch" @clear="clearSelectorKeyword" />
         </view>
-        <scroll-view scroll-y class="plan-selector-list">
-          <view v-for="combination in filteredAvailableCombinations" :key="combination.combinationId"
-            class="plan-selector-item"
-            :class="{ 'is-selected': isSelectorSelected(combination.combinationId), 'is-disabled': combination._disabled }"
-            @click="toggleSelectorCombination(combination)">
-            <view class="plan-selector-check">
-              <uni-icons v-if="isSelectorSelected(combination.combinationId)" type="checkmarkempty" size="14"
-                color="#ffffff" />
-            </view>
-            <view class="plan-selector-copy">
-              <text class="plan-selector-code">{{ combination.combinationCode || '回报组合' }}</text>
-              <text class="plan-selector-name">{{ combination.combinationTitle || '未命名回报组合' }}</text>
-              <text class="plan-selector-meta">{{ combination.matchCount || 0 }} 场 · 预计回报
-                {{ formatNumber(combination.estimatedReturn) }}</text>
-              <text v-if="combination._disabled" class="plan-selector-lock">已被其他方案引用，暂不可选</text>
+        <view class="plan-selector-filters">
+          <view class="plan-selector-filter-row">
+            <text class="plan-selector-filter-label">可选状态</text>
+            <view class="plan-selector-chips">
+              <view v-for="option in selectorAvailabilityOptions" :key="option.value" class="plan-selector-chip"
+                :class="{ 'is-active': selectorAvailability === option.value }"
+                @click="selectSelectorAvailability(option.value)">
+                <text>{{ option.label }}</text>
+              </view>
             </view>
           </view>
-          <view v-if="!filteredAvailableCombinations.length" class="plan-selector-empty">
-            <text>没有符合条件的已采用回报组合</text>
+          <view class="plan-selector-filter-row">
+            <text class="plan-selector-filter-label">创建时间</text>
+            <view class="plan-selector-chips">
+              <view v-for="option in selectorTimeFilterOptions" :key="option.value" class="plan-selector-chip"
+                :class="{ 'is-active': selectorTimeFilter === option.value }"
+                @click="selectSelectorTimeFilter(option.value)">
+                <text>{{ option.label }}</text>
+              </view>
+            </view>
+          </view>
+          <view v-if="selectorTimeFilter === 'custom'" class="plan-selector-date-range">
+            <picker class="plan-selector-date-picker" mode="date" :value="selectorBeginDate"
+              @change="handleSelectorBeginDateChange">
+              <view class="plan-selector-date-pill" :class="{ 'is-error': selectorTimeRangeError }">
+                <uni-icons type="calendar" size="14" color="#2ecc71" />
+                <text>{{ selectorBeginDate || '开始日期' }}</text>
+              </view>
+            </picker>
+            <text class="plan-selector-date-sep">至</text>
+            <picker class="plan-selector-date-picker" mode="date" :value="selectorEndDate"
+              @change="handleSelectorEndDateChange">
+              <view class="plan-selector-date-pill" :class="{ 'is-error': selectorTimeRangeError }">
+                <uni-icons type="calendar" size="14" color="#2ecc71" />
+                <text>{{ selectorEndDate || '结束日期' }}</text>
+              </view>
+            </picker>
+          </view>
+          <text v-if="selectorTimeRangeError" class="plan-selector-range-error">⚠️ {{ selectorTimeRangeError }}</text>
+        </view>
+        <scroll-view scroll-y class="plan-selector-list" lower-threshold="100"
+          @scrolltolower="loadMoreSelectorCombinations">
+          <view v-if="selectorLoading" class="plan-selector-empty">
+            <view class="plan-edit-loading-dot" />
+            <text>正在读取可选回报组合…</text>
+          </view>
+          <view v-else class="plan-selector-results">
+            <view v-for="combination in selectorCombinationViews" :key="combination.combinationId"
+              class="plan-selector-item"
+              :class="{ 'is-selected': combination._selected, 'is-disabled': combination._disabled }"
+              :style="combination._animationStyle" @click="toggleSelectorCombination(combination)">
+              <view class="plan-selector-check">
+                <uni-icons v-if="combination._selected" type="checkmarkempty" size="14" color="#ffffff" />
+              </view>
+              <view class="plan-selector-copy">
+                <text class="plan-selector-code">{{ combination._code }}</text>
+                <text class="plan-selector-name">{{ combination._title }}</text>
+                <text class="plan-selector-meta">{{ combination._meta }}</text>
+                <text v-if="combination._disabled" class="plan-selector-lock">{{ combination._lockText }}</text>
+              </view>
+            </view>
+            <view v-if="!selectorCombinationViews.length" class="plan-selector-empty">
+              <text>没有符合条件的已采用回报组合</text>
+            </view>
+            <view v-if="selectorCombinationViews.length" class="plan-selector-more"
+              :class="{ 'is-action': selectorHasMore && !selectorLoadingMore }" @click="loadMoreSelectorCombinations">
+              <view v-if="selectorLoadingMore" class="plan-selector-more-spinner" />
+              <text v-if="selectorLoadingMore">正在加载更多回报组合…</text>
+              <text v-else-if="selectorHasMore">上滑或点击加载更多</text>
+              <text v-else>已加载全部可选回报组合</text>
+            </view>
           </view>
         </scroll-view>
         <view class="plan-selector-footer">
@@ -507,12 +572,19 @@ import {
   getReturnGenerationInfo,
 } from '@/api/fx67ll/dortmund/return';
 import { getActiveOdds, getMatchList } from '@/api/fx67ll/dortmund/match';
-import { formatNumber, normalizeDateTime, selectionTypeLabel } from '@/pages/dortmund/common/format';
+import {
+  formatLocalDateTime,
+  formatNumber,
+  normalizeDateTime,
+  selectionTypeLabel,
+} from '@/pages/dortmund/common/format';
 
 const CONTENT_LIMIT = 1023;
 const REMARK_LIMIT = 1023;
 const MANUAL_MATCH_LIMIT = 8;
 const COMBINATION_TITLE_LIMIT = 233;
+// 与后端 normalizeManualActualMetrics 保持一致：三项同时存在时按分允许误差校验乘除关系。
+const ACTUAL_RELATION_TOLERANCE = 0.01;
 // 与后端 DortmundModuleConfig.Return.MAX_RETURN_IMAGES 保持一致
 const MANUAL_IMAGE_LIMIT = 3;
 const ODDS_FIELD_BY_TYPE = Object.freeze({
@@ -528,6 +600,18 @@ const MANUAL_ACTUAL_FIELDS = Object.freeze([
   { key: 'actualPrincipal', kind: 'amount', label: '实际本金', unit: '元', placeholder: '如 100.00' },
   { key: 'actualOdds', kind: 'rate', label: '实际倍率', unit: '倍', placeholder: '如 3.250000' },
   { key: 'actualReturn', kind: 'amount', label: '实际回报', unit: '元', placeholder: '如 325.00' },
+]);
+const SELECTOR_PAGE_SIZE = 30;
+const SELECTOR_SEARCH_DEBOUNCE_MS = 300;
+const SELECTOR_AVAILABILITY_OPTIONS = Object.freeze([
+  { value: 'AVAILABLE', label: '可选' },
+  { value: 'UNAVAILABLE', label: '不可选' },
+  { value: 'ALL', label: '全部' },
+]);
+const SELECTOR_TIME_FILTER_OPTIONS = Object.freeze([
+  { value: '7d', label: '最近7天' },
+  { value: 'all', label: '全部时间' },
+  { value: 'custom', label: '自定义' },
 ]);
 
 const FINANCE_FIELDS = {
@@ -568,6 +652,25 @@ function formatRate(value) {
 function formatAutoNumber(value, scale) {
   if (!Number.isFinite(value)) return '';
   return Number(value.toFixed(scale)).toString();
+}
+
+function buildDefaultCreateDateRange() {
+  const end = new Date();
+  const start = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
+  return {
+    beginDate: formatLocalDateTime(start).slice(0, 10),
+    endDate: formatLocalDateTime(end).slice(0, 10),
+  };
+}
+
+function isActualRelationConsistent(principal, odds, actualReturn) {
+  if (principal === null || odds === null || actualReturn === null) {
+    return false;
+  }
+  if (principal <= 0 || odds <= 0) {
+    return false;
+  }
+  return Math.abs(principal * odds - actualReturn) <= ACTUAL_RELATION_TOLERANCE;
 }
 
 function sanitizeDecimalInput(value, maxFractionDigits) {
@@ -618,6 +721,7 @@ function cloneManualCombination(combination) {
 export default {
   name: 'PlanEditPage',
   data() {
+    const defaultCreateDateRange = buildDefaultCreateDateRange();
     return {
       planId: null,
       isUpdate: false,
@@ -652,11 +756,29 @@ export default {
       combinationIds: [],
       selectedCombinations: [],
       availableCombinations: [],
+      combinationPool: [],
       manualCombinations: [],
       financeManuallyEdited: false,
       selectorOpen: false,
       selectorKeyword: '',
       selectorSelection: [],
+      selectorLoading: false,
+      selectorLoadingMore: false,
+      selectorPageNum: 0,
+      selectorTotal: 0,
+      selectorHasMore: false,
+      selectorQueryKeyword: '',
+      selectorQueryBegin: '',
+      selectorQueryEnd: '',
+      selectorRequestId: 0,
+      selectorKeywordTimer: null,
+      selectorAvailability: 'AVAILABLE',
+      selectorTimeFilter: '7d',
+      selectorBeginDate: defaultCreateDateRange.beginDate,
+      selectorEndDate: defaultCreateDateRange.endDate,
+      selectorTimeRangeError: '',
+      selectorAvailabilityOptions: SELECTOR_AVAILABILITY_OPTIONS,
+      selectorTimeFilterOptions: SELECTOR_TIME_FILTER_OPTIONS,
       manualEditorOpen: false,
       manualEditorBodyHeight: '',
       manualEditorScrollLock: null,
@@ -669,8 +791,16 @@ export default {
       manualActualNote: '',
       manualMatchPickerOpen: false,
       manualMatchLoading: false,
+      manualMatchLoadingMore: false,
+      manualMatchPageNum: 0,
+      manualMatchTotal: 0,
+      manualMatchHasMore: false,
+      manualMatchQueryKeyword: '',
+      manualMatchRequestId: 0,
+      manualMatchKeywordTimer: null,
       manualMatchKeyword: '',
       manualAvailableMatches: [],
+      manualMatchPool: [],
       manualMatchSelection: [],
       manualMatchLimit: MANUAL_MATCH_LIMIT,
       combinationTitleLimit: COMBINATION_TITLE_LIMIT,
@@ -682,8 +812,12 @@ export default {
   computed: {
     selectedCombinationViews() {
       const map = new Map();
+      this.combinationPool.forEach((item) => map.set(String(item.combinationId), item));
       this.availableCombinations.forEach((item) => map.set(String(item.combinationId), item));
-      this.selectedCombinations.forEach((item) => map.set(String(item.combinationId), { ...map.get(String(item.combinationId)), ...item }));
+      this.selectedCombinations.forEach((item) => {
+        const key = String(item.combinationId);
+        map.set(key, { ...(map.get(key) || {}), ...item });
+      });
       return this.combinationIds.map((id, index) => {
         const row = map.get(String(id)) || { combinationId: id };
         return {
@@ -715,18 +849,27 @@ export default {
         };
       });
     },
-    filteredAvailableCombinations() {
-      const keyword = String(this.selectorKeyword || '').trim().toLowerCase();
-      return this.availableCombinations.filter((item) => {
-        if (!keyword) return true;
-        return `${item.combinationCode || ''} ${item.combinationTitle || ''}`.toLowerCase().includes(keyword);
+    selectorCombinationViews() {
+      return this.availableCombinations.map((combination, index) => {
+        const selected = this.selectorSelection.some((id) => String(id) === String(combination.combinationId));
+        const disabled = Boolean(combination._disabled);
+        return {
+          ...combination,
+          _selected: selected,
+          _disabled: disabled,
+          _code: combination.combinationCode || '回报组合',
+          _title: combination.combinationTitle || '未命名回报组合',
+          _meta: `${combination.matchCount || 0} 场 · 预计回报 ${formatNumber(combination.estimatedReturn)}`,
+          _lockText: disabled ? '已被其他方案引用，暂不可选' : '',
+          _animationStyle: `animation-delay: ${Math.min(index, 8) * 28}ms`,
+        };
       });
     },
     manualEditorReadOnly() {
       return this.manualEditorMode === 'view';
     },
     pageMetaStyle() {
-      return this.manualEditorOpen ? 'overflow: hidden;' : '';
+      return this.manualEditorOpen || this.selectorOpen || this.manualMatchPickerOpen ? 'overflow: hidden;' : '';
     },
     manualEditorTitle() {
       if (this.manualEditorReadOnly) return '查看手动补充回报组合';
@@ -760,12 +903,13 @@ export default {
         .filter((image) => image.url);
     },
     filteredManualMatchOptions() {
-      const keyword = normalizeText(this.manualMatchKeyword).toLowerCase();
-      return this.manualAvailableMatches.filter((match) => {
-        if (!keyword) return true;
-        return `${match.homeTeamName || ''} ${match.awayTeamName || ''} ${match.matchCode || ''}`
-          .toLowerCase().includes(keyword);
-      });
+      return this.manualAvailableMatches.map((match, index) => ({
+        ...match,
+        _selected: this.isManualMatchSelected(match.matchId),
+        _displayName: this.manualMatchName(match),
+        _displayTime: normalizeDateTime(match.matchTime),
+        _animationStyle: `animation-delay: ${Math.min(index, 8) * 28}ms`,
+      }));
     },
   },
   onLoad(options) {
@@ -781,6 +925,16 @@ export default {
   onUnload() {
     // 页面中止或系统返回时回收尚未随方案提交的临时凭证，已保存记录不受影响。
     if (!this.planSaved) this.releaseAllDraftTempImages();
+    if (this.selectorKeywordTimer) {
+      clearTimeout(this.selectorKeywordTimer);
+      this.selectorKeywordTimer = null;
+    }
+    if (this.manualMatchKeywordTimer) {
+      clearTimeout(this.manualMatchKeywordTimer);
+      this.manualMatchKeywordTimer = null;
+    }
+    this.selectorRequestId += 1;
+    this.manualMatchRequestId += 1;
     this.unlockManualEditorPageScroll();
   },
   onResize() {
@@ -811,12 +965,12 @@ export default {
         this.combinationIds = (Array.isArray(detail.combinationIds) ? detail.combinationIds : [])
           .map((id) => Number(id)).filter(Boolean);
         this.manualCombinations = Array.isArray(detail.manualCombinations) ? detail.manualCombinations : [];
-        // 编辑页首次打开始终按当前关联明细重建自动值，避免历史确认值掩盖最新汇总。
-        this.financeManuallyEdited = false;
+        // 修改页打开时以服务端已保存的六项最终值为准，避免明细异步回填覆盖上次手工修正。
+        this.financeManuallyEdited = true;
         return Promise.all([
           this.loadAvailableCombinations(),
           this.loadCombinationDetails(this.combinationIds, false),
-        ]).then(() => this.applyAutoFinance(true));
+        ]);
       }).catch(() => {
         uni.showToast({ title: '方案详情加载失败', icon: 'none' });
       }).finally(() => {
@@ -824,21 +978,160 @@ export default {
       });
     },
     loadAvailableCombinations() {
-      return getReturnCombinationList({ pageNum: 1, pageSize: 100, adoptedFlag: 'Y' })
-        .then((res) => {
-          const rows = res?.code === 200 && Array.isArray(res.rows) ? res.rows : [];
-          const currentIds = new Set(this.combinationIds.map((id) => String(id)));
-          this.availableCombinations = rows.map((item) => {
-            const planLocked = Boolean(item.planLinked) && !currentIds.has(String(item.combinationId));
-            return {
-              ...item,
-              _planLocked: planLocked,
-              _disabled: planLocked,
-            };
-          });
-        }).catch(() => {
-          this.availableCombinations = [];
+      return this.loadSelectorCombinations(true);
+    },
+    mergeCombinationPool(rows) {
+      const next = [...this.combinationPool];
+      (Array.isArray(rows) ? rows : []).forEach((combination) => {
+        if (!combination || !combination.combinationId) return;
+        const index = next.findIndex((item) => String(item.combinationId) === String(combination.combinationId));
+        if (index >= 0) {
+          next.splice(index, 1, { ...next[index], ...combination });
+        } else {
+          next.push({ ...combination });
+        }
+      });
+      this.combinationPool = next;
+    },
+    resolveSelectorTimeRange() {
+      if (this.selectorTimeFilter === 'all') {
+        return { valid: true, begin: '', end: '', error: '' };
+      }
+      if (this.selectorTimeFilter === '7d') {
+        const end = new Date();
+        const start = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
+        return {
+          valid: true,
+          begin: formatLocalDateTime(start),
+          end: formatLocalDateTime(end),
+          error: '',
+        };
+      }
+      if (!this.selectorBeginDate || !this.selectorEndDate) {
+        return { valid: false, begin: '', end: '', error: '请选择完整的创建日期范围' };
+      }
+      if (this.selectorBeginDate > this.selectorEndDate) {
+        return { valid: false, begin: '', end: '', error: '开始日期不能晚于结束日期' };
+      }
+      return {
+        valid: true,
+        begin: `${this.selectorBeginDate} 00:00:00`,
+        end: `${this.selectorEndDate} 23:59:59`,
+        error: '',
+      };
+    },
+    loadSelectorCombinations(reset = true, showError = false) {
+      if (!reset) {
+        if (this.selectorLoading || this.selectorLoadingMore || !this.selectorHasMore) {
+          return Promise.resolve();
+        }
+        this.selectorLoadingMore = true;
+        return this.fetchSelectorCombinations({
+          requestId: this.selectorRequestId,
+          pageNum: this.selectorPageNum + 1,
+          keyword: this.selectorQueryKeyword,
+          beginCreateTime: this.selectorQueryBegin,
+          endCreateTime: this.selectorQueryEnd,
+          reset: false,
         });
+      }
+      const range = this.resolveSelectorTimeRange();
+      if (!range.valid) {
+        this.selectorRequestId += 1;
+        this.selectorLoading = false;
+        this.selectorLoadingMore = false;
+        this.selectorHasMore = false;
+        this.selectorPageNum = 0;
+        this.selectorTotal = 0;
+        this.availableCombinations = [];
+        this.selectorTimeRangeError = range.error;
+        if (showError) uni.showToast({ title: range.error, icon: 'none' });
+        return Promise.resolve();
+      }
+      const requestId = this.selectorRequestId + 1;
+      this.selectorRequestId = requestId;
+      this.selectorTimeRangeError = '';
+      this.selectorQueryKeyword = normalizeText(this.selectorKeyword);
+      this.selectorQueryBegin = range.begin;
+      this.selectorQueryEnd = range.end;
+      this.availableCombinations = [];
+      this.selectorPageNum = 0;
+      this.selectorTotal = 0;
+      this.selectorHasMore = false;
+      this.selectorLoading = true;
+      this.selectorLoadingMore = false;
+      return this.fetchSelectorCombinations({
+        requestId,
+        pageNum: 1,
+        keyword: this.selectorQueryKeyword,
+        beginCreateTime: this.selectorQueryBegin,
+        endCreateTime: this.selectorQueryEnd,
+        reset: true,
+      });
+    },
+    fetchSelectorCombinations({ requestId, pageNum, keyword, beginCreateTime, endCreateTime, reset }) {
+      const query = {
+        pageNum,
+        pageSize: SELECTOR_PAGE_SIZE,
+        adoptedFlag: 'Y',
+        sortField: 'createTime',
+        sortOrder: 'desc',
+      };
+      if (this.planId) query.excludePlanId = this.planId;
+      if (this.selectorAvailability === 'AVAILABLE') query.planLinked = false;
+      if (this.selectorAvailability === 'UNAVAILABLE') query.planLinked = true;
+      if (keyword) query.keyword = keyword;
+      if (beginCreateTime && endCreateTime) {
+        query.beginCreateTime = beginCreateTime;
+        query.endCreateTime = endCreateTime;
+      }
+      return getReturnCombinationList(query).then((res) => {
+        if (requestId !== this.selectorRequestId) return;
+        const rawRows = res && res.code === 200 && Array.isArray(res.rows) ? res.rows : [];
+        const currentIds = new Set(this.combinationIds.map((id) => String(id)));
+        const rows = rawRows
+          .filter((item) => item && item.combinationId)
+          .map((item) => {
+            const planLocked = Boolean(item.planLinked) && !currentIds.has(String(item.combinationId));
+            return { ...item, _planLocked: planLocked, _disabled: planLocked };
+          });
+        const existing = reset ? [] : this.availableCombinations;
+        const next = [...existing];
+        const seen = new Set(existing.map((item) => String(item.combinationId)));
+        rows.forEach((item) => {
+          const key = String(item.combinationId);
+          if (!seen.has(key)) {
+            seen.add(key);
+            next.push(item);
+          }
+        });
+        this.availableCombinations = next;
+        this.mergeCombinationPool(rows);
+        this.selectorPageNum = pageNum;
+        const total = Number(res && res.total);
+        if (Number.isFinite(total) && total >= 0) {
+          this.selectorTotal = total;
+          this.selectorHasMore = rawRows.length > 0 && pageNum * SELECTOR_PAGE_SIZE < total;
+        } else {
+          this.selectorTotal = next.length;
+          this.selectorHasMore = rawRows.length >= SELECTOR_PAGE_SIZE;
+        }
+      }).catch(() => {
+        if (requestId !== this.selectorRequestId) return;
+        if (reset) {
+          this.availableCombinations = [];
+          this.selectorPageNum = 0;
+          this.selectorTotal = 0;
+          this.selectorHasMore = false;
+          uni.showToast({ title: '回报组合列表加载失败，请稍后重试', icon: 'none' });
+        } else {
+          uni.showToast({ title: '更多回报组合加载失败，请稍后重试', icon: 'none' });
+        }
+      }).finally(() => {
+        if (requestId !== this.selectorRequestId) return;
+        if (reset) this.selectorLoading = false;
+        else this.selectorLoadingMore = false;
+      });
     },
     loadCombinationDetails(ids, forceAggregate) {
       const normalizedIds = [...new Set((Array.isArray(ids) ? ids : []).map((id) => Number(id)).filter(Boolean))];
@@ -861,10 +1154,12 @@ export default {
             .catch(() => ({ ...combination, combinationId, generationInputAmount: 0 }));
         })
         .catch(() => {
-          const fallback = this.availableCombinations.find((item) => String(item.combinationId) === String(combinationId));
+          const fallback = this.combinationPool.find((item) => String(item.combinationId) === String(combinationId))
+            || this.availableCombinations.find((item) => String(item.combinationId) === String(combinationId));
           return { ...(fallback || {}), combinationId };
         })))
         .then((rows) => {
+          this.mergeCombinationPool(rows);
           this.selectedCombinations = rows;
           if (forceAggregate || (!this.financeManuallyEdited && normalizedIds.length)) {
             this.applyAutoFinance(Boolean(forceAggregate));
@@ -940,23 +1235,32 @@ export default {
       const value = sanitizeDecimalInput(event?.detail?.value, maxFractionDigits);
       this.form[group[kind]] = value;
       this.financeManuallyEdited = true;
+      if (!hasText(value)) return;
       this.recalculateFinanceGroup(group, kind);
     },
+    /**
+     * 与 Web 方案金融字段保持同一联动顺序：修改本金或回报时优先以两者重算倍率；
+     * 修改倍率时按本金 × 倍率重算回报，缺少本金时再由回报 ÷ 倍率补齐本金。
+     */
     recalculateFinanceGroup(group, changedKind) {
       const principal = toNumber(this.form[group.principal]);
       const odds = toNumber(this.form[group.odds]);
-      const actualReturn = toNumber(this.form[group.return]);
-      if (changedKind === 'principal' || changedKind === 'odds') {
-        if (principal !== null && odds !== null) {
+      const returnValue = toNumber(this.form[group.return]);
+      if (changedKind === 'principal' || changedKind === 'return') {
+        if (principal !== null && principal > 0 && returnValue !== null) {
+          this.form[group.odds] = formatRate(returnValue / principal);
+        } else if (changedKind === 'return' && odds !== null && odds > 0 && returnValue !== null) {
+          this.form[group.principal] = formatAmount(returnValue / odds);
+        } else if (changedKind === 'principal' && principal !== null && odds !== null) {
           this.form[group.return] = formatAmount(principal * odds);
         }
         return;
       }
-      if (changedKind === 'return' && actualReturn !== null) {
-        if (principal !== null && principal > 0) {
-          this.form[group.odds] = formatRate(actualReturn / principal);
-        } else if (odds !== null && odds > 0) {
-          this.form[group.principal] = formatAmount(actualReturn / odds);
+      if (changedKind === 'odds') {
+        if (principal !== null && odds !== null && principal >= 0) {
+          this.form[group.return] = formatAmount(principal * odds);
+        } else if (odds !== null && odds > 0 && returnValue !== null) {
+          this.form[group.principal] = formatAmount(returnValue / odds);
         }
       }
     },
@@ -976,13 +1280,75 @@ export default {
         uni.showToast({ title: '已重新汇总六项指标', icon: 'none' });
       });
     },
+    clearCombinationSelectorTimer() {
+      if (this.selectorKeywordTimer) {
+        clearTimeout(this.selectorKeywordTimer);
+        this.selectorKeywordTimer = null;
+      }
+    },
     openCombinationSelector() {
+      this.clearCombinationSelectorTimer();
+      const defaultRange = buildDefaultCreateDateRange();
       this.selectorSelection = [...this.combinationIds];
       this.selectorKeyword = '';
+      this.selectorAvailability = 'AVAILABLE';
+      this.selectorTimeFilter = '7d';
+      this.selectorBeginDate = defaultRange.beginDate;
+      this.selectorEndDate = defaultRange.endDate;
+      this.selectorTimeRangeError = '';
       this.selectorOpen = true;
+      this.loadSelectorCombinations(true);
     },
     closeCombinationSelector() {
+      this.clearCombinationSelectorTimer();
+      this.selectorRequestId += 1;
+      this.selectorLoading = false;
+      this.selectorLoadingMore = false;
       this.selectorOpen = false;
+      uni.hideKeyboard();
+    },
+    selectSelectorAvailability(value) {
+      if (value === this.selectorAvailability) return;
+      this.selectorAvailability = value;
+      this.loadSelectorCombinations(true);
+    },
+    selectSelectorTimeFilter(value) {
+      if (value === this.selectorTimeFilter) return;
+      this.selectorTimeFilter = value;
+      if (value === 'custom' && (!this.selectorBeginDate || !this.selectorEndDate)) {
+        const defaultRange = buildDefaultCreateDateRange();
+        this.selectorBeginDate = defaultRange.beginDate;
+        this.selectorEndDate = defaultRange.endDate;
+      }
+      this.loadSelectorCombinations(true, value === 'custom');
+    },
+    handleSelectorBeginDateChange(event) {
+      this.selectorBeginDate = (event && event.detail && event.detail.value) || '';
+      this.loadSelectorCombinations(true, true);
+    },
+    handleSelectorEndDateChange(event) {
+      this.selectorEndDate = (event && event.detail && event.detail.value) || '';
+      this.loadSelectorCombinations(true, true);
+    },
+    handleSelectorKeywordInput(event) {
+      const value = event && event.detail ? event.detail.value : (event && event.target ? event.target.value : event);
+      this.selectorKeyword = normalizeText(value);
+      this.clearCombinationSelectorTimer();
+      this.selectorKeywordTimer = setTimeout(() => {
+        this.selectorKeywordTimer = null;
+        if (this.selectorOpen) this.loadSelectorCombinations(true);
+      }, SELECTOR_SEARCH_DEBOUNCE_MS);
+    },
+    triggerSelectorKeywordSearch() {
+      this.clearCombinationSelectorTimer();
+      if (this.selectorOpen) this.loadSelectorCombinations(true);
+    },
+    clearSelectorKeyword() {
+      this.selectorKeyword = '';
+      this.triggerSelectorKeywordSearch();
+    },
+    loadMoreSelectorCombinations() {
+      this.loadSelectorCombinations(false);
     },
     isSelectorSelected(combinationId) {
       return this.selectorSelection.some((id) => String(id) === String(combinationId));
@@ -997,7 +1363,7 @@ export default {
     },
     confirmCombinationSelection() {
       this.combinationIds = [...this.selectorSelection];
-      this.selectorOpen = false;
+      this.closeCombinationSelector();
       this.financeManuallyEdited = false;
       this.loadCombinationDetails(this.combinationIds, true);
     },
@@ -1058,7 +1424,7 @@ export default {
       this.unlockManualEditorPageScroll();
       this.manualEditorBodyHeight = '';
       this.manualEditorOpen = false;
-      this.manualMatchPickerOpen = false;
+      this.closeManualMatchPicker();
       this.manualEditorForm = buildEmptyManualCombination();
     },
     measureManualEditorBodyHeight() {
@@ -1235,6 +1601,26 @@ export default {
       const odds = toNumber(this.manualEditorForm.actualOdds);
       const actualReturn = toNumber(this.manualEditorForm.actualReturn);
       const filledCount = [principal, odds, actualReturn].filter((item) => item !== null).length;
+      if (filledCount === 3) {
+        // 回显后三项均已存在时，继续修改任一项必须以当前输入为主，自动修正另一项；
+        // 否则三项关系失配会被后端拒绝，并连带回滚同一次方案保存中的其他修改。
+        if (isActualRelationConsistent(principal, odds, actualReturn)) return;
+        if (key === 'actualOdds') {
+          if (principal !== null && principal > 0 && odds !== null && odds > 0) {
+            this.manualEditorForm.actualReturn = formatAutoNumber(principal * odds, 2);
+            this.manualActualNote = '已按修改后的实际倍率与实际本金重算实际回报，保持三项关系一致';
+          }
+          return;
+        }
+        if (principal !== null && principal > 0 && actualReturn !== null) {
+          const nextOdds = actualReturn / principal;
+          if (nextOdds > 0) {
+            this.manualEditorForm.actualOdds = formatAutoNumber(nextOdds, 6);
+            this.manualActualNote = '已按修改后的实际本金与实际回报重算实际倍率，保持三项关系一致';
+          }
+        }
+        return;
+      }
       if (filledCount !== 2) return;
       if (principal !== null && odds !== null) {
         if (principal <= 0 || odds <= 0) return;
@@ -1254,29 +1640,141 @@ export default {
         this.manualActualNote = '已按实际回报 ÷ 实际倍率推算实际本金';
       }
     },
+    clearManualMatchKeywordTimer() {
+      if (this.manualMatchKeywordTimer) {
+        clearTimeout(this.manualMatchKeywordTimer);
+        this.manualMatchKeywordTimer = null;
+      }
+    },
+    mergeManualMatchPool(rows) {
+      const next = [...this.manualMatchPool];
+      (Array.isArray(rows) ? rows : []).forEach((match) => {
+        if (!match || !match.matchId) return;
+        const index = next.findIndex((item) => String(item.matchId) === String(match.matchId));
+        if (index >= 0) {
+          next.splice(index, 1, { ...next[index], ...match });
+        } else {
+          next.push({ ...match });
+        }
+      });
+      this.manualMatchPool = next;
+    },
     openManualMatchPicker() {
       if (this.manualEditorReadOnly) return;
+      this.clearManualMatchKeywordTimer();
       this.manualMatchSelection = this.manualEditorForm.matches.map((match) => match.matchId);
+      this.manualMatchPool = [];
+      this.mergeManualMatchPool(this.manualEditorForm.matches);
       this.manualMatchKeyword = '';
       this.manualMatchPickerOpen = true;
-      this.loadManualMatches();
+      this.loadManualMatches(true);
     },
     closeManualMatchPicker() {
+      this.clearManualMatchKeywordTimer();
+      this.manualMatchRequestId += 1;
+      this.manualMatchLoading = false;
+      this.manualMatchLoadingMore = false;
       this.manualMatchPickerOpen = false;
+      uni.hideKeyboard();
     },
-    loadManualMatches() {
-      this.manualMatchLoading = true;
-      return getMatchList({ pageNum: 1, pageSize: 200, matchStatus: '0', hasActiveOdds: 'Y' })
-        .then((res) => {
-          this.manualAvailableMatches = res?.code === 200
-            ? (res.rows || []).map((match) => ({ ...match })) : [];
-        })
-        .catch(() => {
-          this.manualAvailableMatches = [];
-        })
-        .finally(() => {
-          this.manualMatchLoading = false;
+    loadManualMatches(reset = true) {
+      if (!reset) {
+        if (this.manualMatchLoading || this.manualMatchLoadingMore || !this.manualMatchHasMore) {
+          return Promise.resolve();
+        }
+        this.manualMatchLoadingMore = true;
+        return this.fetchManualMatches({
+          requestId: this.manualMatchRequestId,
+          pageNum: this.manualMatchPageNum + 1,
+          keyword: this.manualMatchQueryKeyword,
+          reset: false,
         });
+      }
+      const requestId = this.manualMatchRequestId + 1;
+      this.manualMatchRequestId = requestId;
+      this.manualMatchQueryKeyword = normalizeText(this.manualMatchKeyword);
+      this.manualAvailableMatches = [];
+      this.manualMatchPageNum = 0;
+      this.manualMatchTotal = 0;
+      this.manualMatchHasMore = false;
+      this.manualMatchLoading = true;
+      this.manualMatchLoadingMore = false;
+      return this.fetchManualMatches({
+        requestId,
+        pageNum: 1,
+        keyword: this.manualMatchQueryKeyword,
+        reset: true,
+      });
+    },
+    fetchManualMatches({ requestId, pageNum, keyword, reset }) {
+      const query = {
+        pageNum,
+        pageSize: SELECTOR_PAGE_SIZE,
+        matchStatus: '0',
+        hasActiveOdds: 'Y',
+      };
+      if (keyword) query.keyword = keyword;
+      return getMatchList(query).then((res) => {
+        if (requestId !== this.manualMatchRequestId) return;
+        const rawRows = res && res.code === 200 && Array.isArray(res.rows) ? res.rows : [];
+        const rows = rawRows.filter((match) => match && match.matchId);
+        const existing = reset ? [] : this.manualAvailableMatches;
+        const next = [...existing];
+        const seen = new Set(existing.map((match) => String(match.matchId)));
+        rows.forEach((match) => {
+          const key = String(match.matchId);
+          if (!seen.has(key)) {
+            seen.add(key);
+            next.push(match);
+          }
+        });
+        this.manualAvailableMatches = next;
+        this.mergeManualMatchPool(rows);
+        this.manualMatchPageNum = pageNum;
+        const total = Number(res && res.total);
+        if (Number.isFinite(total) && total >= 0) {
+          this.manualMatchTotal = total;
+          this.manualMatchHasMore = rawRows.length > 0 && pageNum * SELECTOR_PAGE_SIZE < total;
+        } else {
+          this.manualMatchTotal = next.length;
+          this.manualMatchHasMore = rawRows.length >= SELECTOR_PAGE_SIZE;
+        }
+      }).catch(() => {
+        if (requestId !== this.manualMatchRequestId) return;
+        if (reset) {
+          this.manualAvailableMatches = [];
+          this.manualMatchPageNum = 0;
+          this.manualMatchTotal = 0;
+          this.manualMatchHasMore = false;
+          uni.showToast({ title: '比赛列表加载失败，请稍后重试', icon: 'none' });
+        } else {
+          uni.showToast({ title: '更多比赛加载失败，请稍后重试', icon: 'none' });
+        }
+      }).finally(() => {
+        if (requestId !== this.manualMatchRequestId) return;
+        if (reset) this.manualMatchLoading = false;
+        else this.manualMatchLoadingMore = false;
+      });
+    },
+    loadMoreManualMatches() {
+      this.loadManualMatches(false);
+    },
+    handleManualMatchKeywordInput(event) {
+      const value = event && event.detail ? event.detail.value : (event && event.target ? event.target.value : event);
+      this.manualMatchKeyword = normalizeText(value);
+      this.clearManualMatchKeywordTimer();
+      this.manualMatchKeywordTimer = setTimeout(() => {
+        this.manualMatchKeywordTimer = null;
+        if (this.manualMatchPickerOpen) this.loadManualMatches(true);
+      }, SELECTOR_SEARCH_DEBOUNCE_MS);
+    },
+    triggerManualMatchKeywordSearch() {
+      this.clearManualMatchKeywordTimer();
+      if (this.manualMatchPickerOpen) this.loadManualMatches(true);
+    },
+    clearManualMatchKeyword() {
+      this.manualMatchKeyword = '';
+      this.triggerManualMatchKeywordSearch();
     },
     isManualMatchSelected(matchId) {
       return this.manualMatchSelection.some((id) => String(id) === String(matchId));
@@ -1295,12 +1793,13 @@ export default {
       this.manualMatchSelection = [...this.manualMatchSelection, match.matchId];
     },
     confirmManualMatchSelection() {
-      const selectedIds = new Set(this.manualMatchSelection.map((id) => String(id)));
       const existing = new Map(this.manualEditorForm.matches.map((match) => [String(match.matchId), match]));
-      const nextMatches = this.manualAvailableMatches
-        .filter((match) => selectedIds.has(String(match.matchId)))
-        .map((match) => {
-          const current = existing.get(String(match.matchId));
+      const poolById = new Map(this.manualMatchPool.map((match) => [String(match.matchId), match]));
+      const nextMatches = this.manualMatchSelection
+        .map((matchId) => {
+          const match = poolById.get(String(matchId));
+          const current = existing.get(String(matchId));
+          if (!match) return current || null;
           if (current) {
             current.homeTeamName = match.homeTeamName || current.homeTeamName;
             current.awayTeamName = match.awayTeamName || current.awayTeamName;
@@ -1309,9 +1808,10 @@ export default {
             return current;
           }
           return this.buildManualEditorMatch(match);
-        });
+        })
+        .filter(Boolean);
       this.manualEditorForm.matches = nextMatches;
-      this.manualMatchPickerOpen = false;
+      this.closeManualMatchPicker();
       nextMatches.filter((match) => !match._oddsData && !match._oddsLoading)
         .forEach((match) => this.loadManualEditorOdds(match));
     },
@@ -1446,6 +1946,14 @@ export default {
       }
       if (actualReturn !== null && actualReturn < 0) {
         uni.showToast({ title: '实际回报不能小于 0', icon: 'none' });
+        return false;
+      }
+      if (principal !== null && odds !== null && actualReturn !== null
+        && !isActualRelationConsistent(principal, odds, actualReturn)) {
+        uni.showToast({
+          title: '实际本金、实际倍率与实际回报之间的关系不一致，请重新核对三项数值',
+          icon: 'none',
+        });
         return false;
       }
       return true;

@@ -186,8 +186,19 @@
           </view>
           <view v-if="imageViews.length" class="return-image-grid">
             <view v-for="image in imageViews" :key="image.imageId" class="return-image-item"
-              @click="previewImage(image)">
-              <image class="return-image-thumb" :src="image.url" mode="aspectFill" />
+              :class="{ 'is-deleting': image._deleting }" @click="previewImage(image)">
+              <view class="return-image-stage">
+                <image class="return-image-thumb" :src="image.url" mode="aspectFill" />
+                <view v-if="image._deleting" class="return-image-deleting-mask">
+                  <view class="return-image-delete-spinner" />
+                  <text>删除中</text>
+                </view>
+                <button v-if="canManageImages" class="return-image-delete-btn" :class="{ 'is-busy': image._deleting }"
+                  :disabled="image._deleteDisabled" @click.stop="confirmDeleteImage(image)">
+                  <uni-icons v-if="!image._deleting" type="trash" size="13" color="#ffffff" />
+                  <view v-else class="return-image-delete-spinner is-small" />
+                </button>
+              </view>
               <text class="return-image-name">{{ image.originalName || '组合图片' }}</text>
             </view>
           </view>
@@ -225,6 +236,7 @@
 import config from '@/config';
 import {
   getReturnCombinationInfo,
+  removeReturnImage,
   reviewReturnCombination,
   updateReturnCombinationActualMetrics,
   verifyReturnCombination,
@@ -289,6 +301,7 @@ export default {
       actualFocusedField: '',
       autoCalculatedField: '',
       actualCalculationTip: '',
+      imageDeletingId: null,
       // 与后端 DortmundModuleConfig.Return.MAX_RETURN_IMAGES 保持一致
       maxImages: 3,
     };
@@ -310,7 +323,12 @@ export default {
       return this.images.map((image) => ({
         ...image,
         url: this.resolveImageUrl(image.objectKey),
+        _deleting: String(this.imageDeletingId || '') === String(image.imageId),
+        _deleteDisabled: Boolean(this.imageDeletingId),
       }));
+    },
+    canManageImages() {
+      return Boolean(this.detail.combinationId && this.detail.adoptedFlag === 'Y');
     },
     canUpload() {
       return Boolean(this.detail.combinationId && this.detail.adoptedFlag === 'Y'
@@ -568,6 +586,42 @@ export default {
       const urls = this.images.map((item) => this.resolveImageUrl(item.objectKey)).filter(Boolean);
       if (!urls.length) return;
       uni.previewImage({ current: this.resolveImageUrl(image.objectKey), urls });
+    },
+    confirmDeleteImage(image) {
+      if (!this.canManageImages || !image || !image.imageId || this.imageDeletingId) return;
+      const combinationId = this.normalizeId(this.detail.combinationId || this.combinationId);
+      if (!combinationId) {
+        uni.showToast({ title: '回报组合主键无效，请刷新后重试', icon: 'none' });
+        return;
+      }
+      const imageName = image.originalName || '组合图片';
+      uni.showModal({
+        title: '删除组合图片',
+        content: `确认永久删除“${imageName}”吗？删除后不可恢复，组合图片数量会同步减少。`,
+        confirmText: '删除',
+        confirmColor: '#d6534f',
+        success: (result) => {
+          if (result.confirm) this.doDeleteImage(combinationId, image);
+        },
+      });
+    },
+    doDeleteImage(combinationId, image) {
+      if (this.imageDeletingId || !image || !image.imageId) return;
+      const imageId = image.imageId;
+      this.imageDeletingId = imageId;
+      removeReturnImage(combinationId, imageId).then((res) => {
+        if (res?.code !== 200) return;
+        this.detail = {
+          ...this.detail,
+          images: this.images.filter((item) => String(item.imageId) !== String(imageId)),
+        };
+        uni.showToast({ title: '组合图片已删除', icon: 'success' });
+        return this.refreshDetail(false);
+      }).catch(() => {
+        // request.js 已统一提示服务端语义错误，保留当前列表供用户重试。
+      }).finally(() => {
+        this.imageDeletingId = null;
+      });
     },
     confirmVerify() {
       if (!this.detail.combinationId || this.verifying) return;

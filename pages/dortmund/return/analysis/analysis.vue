@@ -388,8 +388,11 @@
           </view>
           <view v-if="pickerFilterMode === 'keyword'" class="return-match-picker-search-box is-full">
             <uni-icons type="search" size="16" color="#7f9487" />
-            <input v-model="matchKeyword" class="return-match-picker-search-input" placeholder="搜索比赛编号或球队"
-              confirm-type="search" />
+            <input :value="matchKeyword" class="return-match-picker-search-input" placeholder="搜索比赛编号或球队"
+              confirm-type="search" @input="handlePickerKeywordInput" @confirm="triggerPickerKeywordSearch" />
+            <view v-if="matchKeyword" class="return-match-picker-search-clear" @click.stop="clearPickerKeyword">
+              <uni-icons type="clear" size="14" color="#7f9487" />
+            </view>
           </view>
           <view v-else class="return-match-picker-time-panel">
             <view class="return-match-picker-range-row">
@@ -437,7 +440,8 @@
             </view>
           </view>
         </view>
-        <scroll-view scroll-y class="return-match-picker-body" :style="{ height: pickerBodyHeight }">
+        <scroll-view scroll-y class="return-match-picker-body" :style="{ height: pickerBodyHeight }"
+          lower-threshold="100" @scrolltolower="loadMorePickerMatches">
           <view v-if="matchesLoading" class="return-match-picker-state">
             <view class="return-match-picker-loading" />
             <text>{{ pickerFilterMode === 'time' ? '正在按时间范围读取比赛…' : '正在读取可用比赛…' }}</text>
@@ -465,6 +469,14 @@
                 <uni-icons v-if="match._selected" type="checkmarkempty" size="13" color="#ffffff" />
               </view>
             </view>
+          </view>
+          <view v-if="!matchesLoading && filteredPickerMatches.length" class="return-match-picker-more"
+            :class="{ 'is-action': pickerMatchesHasMore && !pickerMatchesLoadingMore }"
+            @click="loadMorePickerMatches">
+            <view v-if="pickerMatchesLoadingMore" class="return-match-picker-more-spinner" />
+            <text v-if="pickerMatchesLoadingMore">正在加载更多比赛…</text>
+            <text v-else-if="pickerMatchesHasMore">上滑或点击加载更多</text>
+            <text v-else>已加载全部可用比赛</text>
           </view>
         </scroll-view>
         <view class="return-match-picker-footer">
@@ -613,6 +625,8 @@ const MAX_SUPPLEMENTARY_OBJECTIVES = RETURN_ANALYSIS_LIMITS.maxSupplementaryObje
 const MAX_SUPPLEMENTARY_LENGTH = RETURN_ANALYSIS_LIMITS.maxSupplementaryLength;
 const MAX_SUPPLEMENTARY_TOTAL_LENGTH = RETURN_ANALYSIS_LIMITS.maxSupplementaryTotalLength;
 const MATCH_SELECTION_WINDOW_DAYS = RETURN_ANALYSIS_LIMITS.matchSelectionWindowDays;
+const PICKER_MATCH_PAGE_SIZE = 30;
+const PICKER_SEARCH_DEBOUNCE_MS = 300;
 
 const MODE_OPTIONS = [
   {
@@ -715,9 +729,20 @@ export default {
       availableMatches: [],
       selectedMatches: [],
       keywordMatchesLoading: false,
+      keywordMatchesLoadingMore: false,
+      keywordMatchPageNum: 0,
+      keywordMatchTotal: 0,
+      keywordMatchHasMore: false,
       timeRangeMatchesLoading: false,
+      timeRangeMatchesLoadingMore: false,
+      timeRangeMatchPageNum: 0,
+      timeRangeMatchTotal: 0,
+      timeRangeMatchHasMore: false,
       keywordMatchRequestId: 0,
       timeRangeMatchRequestId: 0,
+      timeRangeQueryBegin: '',
+      timeRangeQueryEnd: '',
+      pickerKeywordTimer: null,
       matchPickerOpen: false,
       pickerFilterModes: PICKER_FILTER_MODES,
       pickerFilterMode: 'keyword',
@@ -752,25 +777,24 @@ export default {
     matchesLoading() {
       return this.pickerFilterMode === 'time' ? this.timeRangeMatchesLoading : this.keywordMatchesLoading;
     },
+    pickerMatchesLoadingMore() {
+      return this.pickerFilterMode === 'time'
+        ? this.timeRangeMatchesLoadingMore : this.keywordMatchesLoadingMore;
+    },
+    pickerMatchesHasMore() {
+      return this.pickerFilterMode === 'time' ? this.timeRangeMatchHasMore : this.keywordMatchHasMore;
+    },
+    pickerMatchesTotal() {
+      return this.pickerFilterMode === 'time' ? this.timeRangeMatchTotal : this.keywordMatchTotal;
+    },
     selectedMatchViews() {
       return this.selectedMatches.map((match) => this.buildMatchView(match));
     },
     filteredPickerMatches() {
       const rawSource = this.pickerFilterMode === 'time' ? this.timeRangeMatches : this.availableMatches;
       const source = Array.isArray(rawSource) ? rawSource : [];
-      const keyword = this.pickerFilterMode === 'keyword' ? this.matchKeyword.trim().toLowerCase() : '';
       return source
-        .filter((match) => {
-          if (!match || !match.matchId || !this.isPickerMatchSelectable(match)) return false;
-          if (!keyword) return true;
-          const text = [
-            match.matchCode,
-            match.homeTeamName,
-            match.awayTeamName,
-            match.matchSummary,
-          ].filter(Boolean).join(' ').toLowerCase();
-          return text.includes(keyword);
-        })
+        .filter((match) => match && match.matchId && this.isPickerMatchSelectable(match))
         .map((match) => ({
           ...this.buildMatchView(match),
           _selected: this.pickerSelection.includes(match.matchId),
@@ -959,6 +983,10 @@ export default {
   onUnload() {
     clearTimeout(this.presetPulseTimer);
     this.presetPulseTimer = null;
+    if (this.pickerKeywordTimer) {
+      clearTimeout(this.pickerKeywordTimer);
+      this.pickerKeywordTimer = null;
+    }
     this.keywordMatchRequestId += 1;
     this.timeRangeMatchRequestId += 1;
     this.unlockPageScroll();
@@ -974,73 +1002,235 @@ export default {
         _meta: [match.matchCode, match.leagueName || match.seasonName].filter(Boolean).join(' · '),
       };
     },
-    loadAvailableMatches() {
+    loadMorePickerMatches() {
+      if (this.pickerFilterMode === 'time') {
+        this.loadTimeRangeMatches(false);
+      } else {
+        this.loadAvailableMatches(false);
+      }
+    },
+    handlePickerKeywordInput(event) {
+      const value = event && event.detail ? event.detail.value : (event && event.target ? event.target.value : '');
+      this.matchKeyword = String(value == null ? '' : value);
+      if (this.pickerKeywordTimer) {
+        clearTimeout(this.pickerKeywordTimer);
+      }
+      this.pickerKeywordTimer = setTimeout(() => {
+        this.pickerKeywordTimer = null;
+        if (this.matchPickerOpen && this.pickerFilterMode === 'keyword') {
+          this.loadAvailableMatches(true);
+        }
+      }, PICKER_SEARCH_DEBOUNCE_MS);
+    },
+    triggerPickerKeywordSearch() {
+      if (this.pickerKeywordTimer) {
+        clearTimeout(this.pickerKeywordTimer);
+        this.pickerKeywordTimer = null;
+      }
+      if (this.matchPickerOpen && this.pickerFilterMode === 'keyword') {
+        this.loadAvailableMatches(true);
+      }
+    },
+    clearPickerKeyword() {
+      this.matchKeyword = '';
+      this.triggerPickerKeywordSearch();
+    },
+    cancelPickerModeRequest(mode) {
+      if (mode === 'time') {
+        this.timeRangeMatchRequestId += 1;
+        this.timeRangeMatchesLoading = false;
+        this.timeRangeMatchesLoadingMore = false;
+      } else {
+        this.keywordMatchRequestId += 1;
+        this.keywordMatchesLoading = false;
+        this.keywordMatchesLoadingMore = false;
+      }
+    },
+    loadAvailableMatches(reset = true) {
+      if (!reset) {
+        if (this.keywordMatchesLoading || this.keywordMatchesLoadingMore || !this.keywordMatchHasMore) {
+          return Promise.resolve();
+        }
+        this.keywordMatchesLoadingMore = true;
+        return this.fetchAvailableMatches({
+          requestId: this.keywordMatchRequestId,
+          pageNum: this.keywordMatchPageNum + 1,
+          reset: false,
+        });
+      }
       const requestId = this.keywordMatchRequestId + 1;
       this.keywordMatchRequestId = requestId;
+      this.availableMatches = [];
+      this.keywordMatchPageNum = 0;
+      this.keywordMatchTotal = 0;
+      this.keywordMatchHasMore = false;
       this.keywordMatchesLoading = true;
-      getMatchList({
-        pageNum: 1,
-        pageSize: 200,
+      this.keywordMatchesLoadingMore = false;
+      return this.fetchAvailableMatches({ requestId, pageNum: 1, reset: true });
+    },
+    fetchAvailableMatches({ requestId, pageNum, reset }) {
+      const keyword = String(this.matchKeyword || '').trim();
+      const query = {
+        pageNum,
+        pageSize: PICKER_MATCH_PAGE_SIZE,
         matchStatus: '0',
         hasActiveOdds: 'Y',
-      }).then((res) => {
+        beginMatchTime: formatLocalDateTime(new Date()),
+      };
+      if (keyword) query.keyword = keyword;
+      return getMatchList(query).then((res) => {
         if (requestId !== this.keywordMatchRequestId) return;
-        if (!res || res.code !== 200) {
-          this.availableMatches = [];
-          return;
+        const rawRows = res && res.code === 200 && Array.isArray(res.rows) ? res.rows : [];
+        const rows = rawRows.filter((match) => match && match.matchId);
+        const existing = reset ? [] : this.availableMatches;
+        const next = [...existing];
+        const seen = new Set(existing.map((match) => String(match.matchId)));
+        rows.forEach((match) => {
+          const key = String(match.matchId);
+          if (!seen.has(key)) {
+            seen.add(key);
+            next.push(match);
+          }
+        });
+        this.availableMatches = next;
+        this.mergePickerMatchPool(rows);
+        this.keywordMatchPageNum = pageNum;
+        const total = Number(res && res.total);
+        if (Number.isFinite(total) && total >= 0) {
+          this.keywordMatchTotal = total;
+          this.keywordMatchHasMore = rawRows.length > 0 && pageNum * PICKER_MATCH_PAGE_SIZE < total;
+        } else {
+          this.keywordMatchTotal = next.length;
+          this.keywordMatchHasMore = rawRows.length >= PICKER_MATCH_PAGE_SIZE;
         }
-        const rows = Array.isArray(res.rows) ? res.rows : [];
-        // 与 Web 比赛选择器保持一致，沿用服务端默认比赛时间倒序，不在前端重排。
-        const normalized = rows.filter((match) => match && match.matchId);
-        this.availableMatches = normalized;
-        this.mergePickerMatchPool(normalized);
       }).catch(() => {
         if (requestId !== this.keywordMatchRequestId) return;
-        this.availableMatches = [];
-      }).finally(() => {
-        if (requestId === this.keywordMatchRequestId) {
-          this.keywordMatchesLoading = false;
+        if (reset) {
+          this.availableMatches = [];
+          this.keywordMatchTotal = 0;
+          this.keywordMatchHasMore = false;
+        } else {
+          uni.showToast({ title: '更多比赛加载失败，请稍后重试', icon: 'none' });
         }
+      }).finally(() => {
+        if (requestId !== this.keywordMatchRequestId) return;
+        if (reset) this.keywordMatchesLoading = false;
+        else this.keywordMatchesLoadingMore = false;
       });
     },
-    loadTimeRangeMatches() {
+    loadTimeRangeMatches(reset = true) {
+      if (!reset) {
+        if (this.timeRangeMatchesLoading || this.timeRangeMatchesLoadingMore || !this.timeRangeMatchHasMore
+          || !this.timeRangeQueryBegin || !this.timeRangeQueryEnd) {
+          return Promise.resolve();
+        }
+        this.timeRangeMatchesLoadingMore = true;
+        return this.fetchTimeRangeMatches({
+          requestId: this.timeRangeMatchRequestId,
+          pageNum: this.timeRangeMatchPageNum + 1,
+          beginMatchTime: this.timeRangeQueryBegin,
+          endMatchTime: this.timeRangeQueryEnd,
+          reset: false,
+        });
+      }
       const range = this.resolvePickerTimeRange();
       if (!range.valid) {
         this.timeRangeMatchRequestId += 1;
         this.timeRangeMatchesLoading = false;
+        this.timeRangeMatchesLoadingMore = false;
         this.timeRangeMatches = [];
+        this.timeRangeMatchPageNum = 0;
+        this.timeRangeMatchTotal = 0;
+        this.timeRangeMatchHasMore = false;
+        this.timeRangeQueryBegin = '';
+        this.timeRangeQueryEnd = '';
         this.pickerTimeRangeError = range.error;
-        return;
+        return Promise.resolve();
       }
       this.pickerTimeRangeError = '';
+      const now = Date.now();
+      const startTimestamp = parseMatchTimestamp(range.start);
+      const endTimestamp = parseMatchTimestamp(range.end);
+      const effectiveBegin = !Number.isFinite(startTimestamp) || startTimestamp < now
+        ? formatLocalDateTime(new Date(now)) : range.start;
+      if (!Number.isFinite(endTimestamp) || endTimestamp < now
+        || parseMatchTimestamp(effectiveBegin) > endTimestamp) {
+        this.timeRangeMatchRequestId += 1;
+        this.timeRangeMatchesLoading = false;
+        this.timeRangeMatchesLoadingMore = false;
+        this.timeRangeMatches = [];
+        this.timeRangeMatchPageNum = 0;
+        this.timeRangeMatchTotal = 0;
+        this.timeRangeMatchHasMore = false;
+        this.timeRangeQueryBegin = '';
+        this.timeRangeQueryEnd = '';
+        return Promise.resolve();
+      }
       const requestId = this.timeRangeMatchRequestId + 1;
       this.timeRangeMatchRequestId = requestId;
+      this.timeRangeMatches = [];
+      this.timeRangeMatchPageNum = 0;
+      this.timeRangeMatchTotal = 0;
+      this.timeRangeMatchHasMore = false;
       this.timeRangeMatchesLoading = true;
-      getMatchList({
+      this.timeRangeMatchesLoadingMore = false;
+      this.timeRangeQueryBegin = effectiveBegin;
+      this.timeRangeQueryEnd = range.end;
+      return this.fetchTimeRangeMatches({
+        requestId,
         pageNum: 1,
-        pageSize: 200,
+        beginMatchTime: effectiveBegin,
+        endMatchTime: range.end,
+        reset: true,
+      });
+    },
+    fetchTimeRangeMatches({ requestId, pageNum, beginMatchTime, endMatchTime, reset }) {
+      return getMatchList({
+        pageNum,
+        pageSize: PICKER_MATCH_PAGE_SIZE,
         matchStatus: '0',
         hasActiveOdds: 'Y',
-        beginMatchTime: range.start,
-        endMatchTime: range.end,
+        beginMatchTime,
+        endMatchTime,
       }).then((res) => {
         if (requestId !== this.timeRangeMatchRequestId) return;
-        if (!res || res.code !== 200) {
-          this.timeRangeMatches = [];
-          return;
+        const rawRows = res && res.code === 200 && Array.isArray(res.rows) ? res.rows : [];
+        const rows = rawRows.filter((match) => match && match.matchId);
+        const existing = reset ? [] : this.timeRangeMatches;
+        const next = [...existing];
+        const seen = new Set(existing.map((match) => String(match.matchId)));
+        rows.forEach((match) => {
+          const key = String(match.matchId);
+          if (!seen.has(key)) {
+            seen.add(key);
+            next.push(match);
+          }
+        });
+        this.timeRangeMatches = next;
+        this.mergePickerMatchPool(rows);
+        this.timeRangeMatchPageNum = pageNum;
+        const total = Number(res && res.total);
+        if (Number.isFinite(total) && total >= 0) {
+          this.timeRangeMatchTotal = total;
+          this.timeRangeMatchHasMore = rawRows.length > 0 && pageNum * PICKER_MATCH_PAGE_SIZE < total;
+        } else {
+          this.timeRangeMatchTotal = next.length;
+          this.timeRangeMatchHasMore = rawRows.length >= PICKER_MATCH_PAGE_SIZE;
         }
-        const rows = Array.isArray(res.rows) ? res.rows : [];
-        const normalized = rows.filter((match) => match && match.matchId);
-        this.timeRangeMatches = normalized;
-        this.mergePickerMatchPool(normalized);
       }).catch(() => {
         if (requestId !== this.timeRangeMatchRequestId) return;
-        this.timeRangeMatches = [];
-        uni.showToast({ title: '比赛列表加载失败，请稍后重试', icon: 'none' });
-      }).finally(() => {
-        if (requestId === this.timeRangeMatchRequestId) {
-          this.timeRangeMatchesLoading = false;
+        if (reset) {
+          this.timeRangeMatches = [];
+          this.timeRangeMatchTotal = 0;
+          this.timeRangeMatchHasMore = false;
+          uni.showToast({ title: '比赛列表加载失败，请稍后重试', icon: 'none' });
+        } else {
+          uni.showToast({ title: '更多比赛加载失败，请稍后重试', icon: 'none' });
         }
+      }).finally(() => {
+        if (requestId !== this.timeRangeMatchRequestId) return;
+        if (reset) this.timeRangeMatchesLoading = false;
+        else this.timeRangeMatchesLoadingMore = false;
       });
     },
     mergePickerMatchPool(rows) {
@@ -1263,21 +1453,28 @@ export default {
         this.selectedMatches = selectableSelected;
         uni.showToast({ title: '部分已选比赛已开赛，已自动移除', icon: 'none' });
       }
+      if (this.pickerKeywordTimer) {
+        clearTimeout(this.pickerKeywordTimer);
+        this.pickerKeywordTimer = null;
+      }
       this.pickerSelection = selectableSelected.map((match) => match.matchId);
       this.pickerMatchPool = [];
-      this.mergePickerMatchPool([...selectableSelected, ...this.availableMatches]);
+      this.mergePickerMatchPool(selectableSelected);
       this.matchKeyword = '';
       this.pickerFilterMode = 'keyword';
+      this.pickerTimeRangeError = '';
       this.initPickerTimeRange();
       this.matchPickerOpen = true;
       this.pickerBodyHeight = '';
       this.lockPageScroll();
       this.$nextTick(() => this.measureMatchPickerBodyHeight());
-      if (!this.availableMatches.length && !this.keywordMatchesLoading) {
-        this.loadAvailableMatches();
-      }
+      this.loadAvailableMatches(true);
     },
     closeMatchPicker() {
+      if (this.pickerKeywordTimer) {
+        clearTimeout(this.pickerKeywordTimer);
+        this.pickerKeywordTimer = null;
+      }
       this.matchPickerOpen = false;
       this.pickerBodyHeight = '';
       this.unlockPageScroll();
@@ -1287,13 +1484,20 @@ export default {
       if (mode !== 'keyword' && mode !== 'time') return;
       if (this.pickerFilterMode === mode) return;
       uni.hideKeyboard();
+      if (this.pickerKeywordTimer) {
+        clearTimeout(this.pickerKeywordTimer);
+        this.pickerKeywordTimer = null;
+      }
+      this.cancelPickerModeRequest(mode === 'time' ? 'keyword' : 'time');
       this.pickerFilterMode = mode;
       this.pickerTimeRangeError = '';
       if (mode === 'time' && (!this.pickerBeginDate || !this.pickerEndDate)) {
         this.initPickerTimeRange();
       }
       if (mode === 'time') {
-        this.loadTimeRangeMatches();
+        this.loadTimeRangeMatches(true);
+      } else {
+        this.loadAvailableMatches(true);
       }
       this.$nextTick(() => this.measureMatchPickerBodyHeight());
     },
@@ -1322,7 +1526,13 @@ export default {
       if (!range.valid) {
         this.timeRangeMatchRequestId += 1;
         this.timeRangeMatchesLoading = false;
+        this.timeRangeMatchesLoadingMore = false;
         this.timeRangeMatches = [];
+        this.timeRangeMatchPageNum = 0;
+        this.timeRangeMatchTotal = 0;
+        this.timeRangeMatchHasMore = false;
+        this.timeRangeQueryBegin = '';
+        this.timeRangeQueryEnd = '';
         this.pickerTimeRangeError = range.error;
         uni.showToast({ title: range.error, icon: 'none' });
         this.$nextTick(() => this.measureMatchPickerBodyHeight());
